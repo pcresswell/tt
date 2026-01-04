@@ -1,0 +1,228 @@
+package layout
+
+import (
+	"testing"
+
+	"topo/internal/model"
+)
+
+func TestLayoutEmptyDiagram(t *testing.T) {
+	diagram := &model.Diagram{}
+	result := Layout(diagram)
+
+	if len(result.Teams) != 0 {
+		t.Errorf("expected 0 teams in layout, got %d", len(result.Teams))
+	}
+	if result.Width != Padding*2 {
+		t.Errorf("expected width %f, got %f", Padding*2, result.Width)
+	}
+}
+
+func TestLayoutSingleTeam(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Teams) != 1 {
+		t.Fatalf("expected 1 team in layout, got %d", len(result.Teams))
+	}
+
+	team := result.Teams[0]
+	if team.Position.X != Padding {
+		t.Errorf("expected X position %f, got %f", Padding, team.Position.X)
+	}
+	if team.Position.Y != Padding {
+		t.Errorf("expected Y position %f, got %f", Padding, team.Position.Y)
+	}
+	if team.Width != TeamWidth {
+		t.Errorf("expected width %f, got %f", TeamWidth, team.Width)
+	}
+	if team.Height != TeamHeight {
+		t.Errorf("expected height %f, got %f", TeamHeight, team.Height)
+	}
+}
+
+func TestLayoutMultipleTeams(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+			{Name: "B", Type: model.Platform},
+			{Name: "C", Type: model.Enabling},
+			{Name: "D", Type: model.ComplicatedSubsystem},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Teams) != 4 {
+		t.Fatalf("expected 4 teams in layout, got %d", len(result.Teams))
+	}
+
+	// Teams should be arranged in a grid (2x2 for 4 teams)
+	positions := make(map[string]Position)
+	for _, team := range result.Teams {
+		positions[team.Team.Name] = team.Position
+	}
+
+	// Verify no teams overlap
+	for i := 0; i < len(result.Teams); i++ {
+		for j := i + 1; j < len(result.Teams); j++ {
+			if overlaps(result.Teams[i], result.Teams[j]) {
+				t.Errorf("teams %s and %s overlap",
+					result.Teams[i].Team.Name, result.Teams[j].Team.Name)
+			}
+		}
+	}
+}
+
+func overlaps(a, b TeamLayout) bool {
+	// Check if two rectangles overlap
+	return a.Position.X < b.Position.X+b.Width &&
+		a.Position.X+a.Width > b.Position.X &&
+		a.Position.Y < b.Position.Y+b.Height &&
+		a.Position.Y+a.Height > b.Position.Y
+}
+
+func TestLayoutWithInteractions(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+			{Name: "B", Type: model.Platform},
+		},
+		Interactions: []model.Interaction{
+			{From: "A", To: "B", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	conn := result.Connections[0]
+	if conn.Label != "x-as-a-service" {
+		t.Errorf("expected label 'x-as-a-service', got %q", conn.Label)
+	}
+	if conn.Mode != model.XAsAService {
+		t.Errorf("expected mode XAsAService, got %v", conn.Mode)
+	}
+}
+
+func TestLayoutWithDependencies(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+			{Name: "B", Type: model.Platform},
+		},
+		Dependencies: []model.Dependency{
+			{From: "A", To: "B", Label: "api"},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	conn := result.Connections[0]
+	if conn.Label != "api" {
+		t.Errorf("expected label 'api', got %q", conn.Label)
+	}
+	if !conn.IsDashed {
+		t.Error("expected dependency to be dashed")
+	}
+}
+
+func TestLayoutCollaborationIsBidirectional(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+			{Name: "B", Type: model.StreamAligned},
+		},
+		Interactions: []model.Interaction{
+			{From: "A", To: "B", Mode: model.Collaboration},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	if !result.Connections[0].IsBidirectional {
+		t.Error("expected collaboration to be bidirectional")
+	}
+}
+
+func TestLayoutFacilitatingIsDashed(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.Enabling},
+			{Name: "B", Type: model.StreamAligned},
+		},
+		Interactions: []model.Interaction{
+			{From: "A", To: "B", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	if !result.Connections[0].IsDashed {
+		t.Error("expected facilitating to be dashed")
+	}
+}
+
+func TestTeamLayoutCenter(t *testing.T) {
+	team := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   100,
+	}
+
+	center := team.Center()
+	if center.X != 200 || center.Y != 100 {
+		t.Errorf("expected center (200, 100), got (%f, %f)", center.X, center.Y)
+	}
+}
+
+func TestLayoutCanvasSize(t *testing.T) {
+	// Single team
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+		},
+	}
+	result := Layout(diagram)
+
+	expectedWidth := Padding*2 + TeamWidth
+	expectedHeight := Padding*2 + TeamHeight
+
+	if result.Width != expectedWidth {
+		t.Errorf("expected width %f, got %f", expectedWidth, result.Width)
+	}
+	if result.Height != expectedHeight {
+		t.Errorf("expected height %f, got %f", expectedHeight, result.Height)
+	}
+}
+
+func TestLayoutUnknownTeamInInteraction(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+		},
+		Interactions: []model.Interaction{
+			{From: "A", To: "Unknown", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	// Should not create connection for unknown team
+	if len(result.Connections) != 0 {
+		t.Errorf("expected 0 connections for unknown team, got %d", len(result.Connections))
+	}
+}
