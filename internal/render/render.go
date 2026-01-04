@@ -13,7 +13,7 @@ import (
 
 const (
 	cornerRadius    = 12.0
-	borderWidth     = 4.0
+	borderWidth     = 12.0
 	fontSize        = 13.0
 	interactionSize = 55.0
 	dashLength      = 8.0
@@ -300,7 +300,8 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	border := model.XAsAService.ShapeBorderColor()
 
 	r.ctx.SetColor(border)
-	r.ctx.SetLineWidth(18.0)
+	lineWidth := 18.0
+	r.ctx.SetLineWidth(lineWidth)
 
 	uWidth := size * 0.30  // Width of U opening (wider)
 	gap := 10.0            // Gap between the two U's
@@ -310,6 +311,10 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	dx := toX - fromX
 	dy := toY - fromY
 	length := math.Sqrt(dx*dx + dy*dy)
+
+	// Offset so U-shape touches team border
+	// Team border extends borderWidth/2 outward from rectangle edge
+	edgeOffset := borderWidth / 2
 
 	// Snap to horizontal or vertical (perpendicular lines only)
 	var ux, uy float64
@@ -332,15 +337,22 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	px := -uy
 	py := ux
 
-	// Distance to the flat bottom of each U
-	bottomDist := length/2 - gap/2
+	// Offset start points to prevent overlap with team borders
+	from1X := fromX + ux*edgeOffset
+	from1Y := fromY + uy*edgeOffset
+	to1X := toX - ux*edgeOffset
+	to1Y := toY - uy*edgeOffset
 
-	// First U - attached to "from" team
-	u1Left := struct{ x, y float64 }{fromX + px*uWidth, fromY + py*uWidth}
-	u1Right := struct{ x, y float64 }{fromX - px*uWidth, fromY - py*uWidth}
+	// Distance to the flat bottom of each U (adjusted for offset)
+	adjustedLength := length - 2*edgeOffset
+	bottomDist := adjustedLength/2 - gap/2
+
+	// First U - attached to "from" team (offset from edge)
+	u1Left := struct{ x, y float64 }{from1X + px*uWidth, from1Y + py*uWidth}
+	u1Right := struct{ x, y float64 }{from1X - px*uWidth, from1Y - py*uWidth}
 	// Bottom corners of the U (before rounding)
-	u1BottomLeft := struct{ x, y float64 }{fromX + ux*bottomDist + px*uWidth, fromY + uy*bottomDist + py*uWidth}
-	u1BottomRight := struct{ x, y float64 }{fromX + ux*bottomDist - px*uWidth, fromY + uy*bottomDist - py*uWidth}
+	u1BottomLeft := struct{ x, y float64 }{from1X + ux*bottomDist + px*uWidth, from1Y + uy*bottomDist + py*uWidth}
+	u1BottomRight := struct{ x, y float64 }{from1X + ux*bottomDist - px*uWidth, from1Y + uy*bottomDist - py*uWidth}
 	// Points where curves start (before corners)
 	u1CurveStartLeft := struct{ x, y float64 }{u1BottomLeft.x - ux*cornerRadius, u1BottomLeft.y - uy*cornerRadius}
 	u1CurveStartRight := struct{ x, y float64 }{u1BottomRight.x - ux*cornerRadius, u1BottomRight.y - uy*cornerRadius}
@@ -357,12 +369,12 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	r.ctx.LineTo(u1Right.x, u1Right.y)
 	r.ctx.Stroke()
 
-	// Second U - attached to "to" team
-	u2Left := struct{ x, y float64 }{toX + px*uWidth, toY + py*uWidth}
-	u2Right := struct{ x, y float64 }{toX - px*uWidth, toY - py*uWidth}
+	// Second U - attached to "to" team (offset from edge)
+	u2Left := struct{ x, y float64 }{to1X + px*uWidth, to1Y + py*uWidth}
+	u2Right := struct{ x, y float64 }{to1X - px*uWidth, to1Y - py*uWidth}
 	// Bottom corners of the U (before rounding)
-	u2BottomLeft := struct{ x, y float64 }{toX - ux*bottomDist + px*uWidth, toY - uy*bottomDist + py*uWidth}
-	u2BottomRight := struct{ x, y float64 }{toX - ux*bottomDist - px*uWidth, toY - uy*bottomDist - py*uWidth}
+	u2BottomLeft := struct{ x, y float64 }{to1X - ux*bottomDist + px*uWidth, to1Y - uy*bottomDist + py*uWidth}
+	u2BottomRight := struct{ x, y float64 }{to1X - ux*bottomDist - px*uWidth, to1Y - uy*bottomDist - py*uWidth}
 	// Points where curves start (before corners)
 	u2CurveStartLeft := struct{ x, y float64 }{u2BottomLeft.x + ux*cornerRadius, u2BottomLeft.y + uy*cornerRadius}
 	u2CurveStartRight := struct{ x, y float64 }{u2BottomRight.x + ux*cornerRadius, u2BottomRight.y + uy*cornerRadius}
