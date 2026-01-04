@@ -37,11 +37,12 @@ func TestLayoutSingleTeam(t *testing.T) {
 	if team.Position.Y != Padding {
 		t.Errorf("expected Y position %f, got %f", Padding, team.Position.Y)
 	}
-	if team.Width != TeamWidth {
-		t.Errorf("expected width %f, got %f", TeamWidth, team.Width)
+	// Stream-aligned teams use StreamAlignedWidth
+	if team.Width != StreamAlignedWidth {
+		t.Errorf("expected width %f, got %f", StreamAlignedWidth, team.Width)
 	}
-	if team.Height != TeamHeight {
-		t.Errorf("expected height %f, got %f", TeamHeight, team.Height)
+	if team.Height != StreamAlignedHeight {
+		t.Errorf("expected height %f, got %f", StreamAlignedHeight, team.Height)
 	}
 }
 
@@ -191,7 +192,7 @@ func TestTeamLayoutCenter(t *testing.T) {
 }
 
 func TestLayoutCanvasSize(t *testing.T) {
-	// Single team
+	// Single stream-aligned team
 	diagram := &model.Diagram{
 		Teams: []model.Team{
 			{Name: "A", Type: model.StreamAligned},
@@ -199,8 +200,9 @@ func TestLayoutCanvasSize(t *testing.T) {
 	}
 	result := Layout(diagram)
 
-	expectedWidth := Padding*2 + TeamWidth
-	expectedHeight := Padding*2 + TeamHeight
+	// Stream-aligned teams use StreamAlignedWidth
+	expectedWidth := Padding*2 + StreamAlignedWidth
+	expectedHeight := Padding*2 + StreamAlignedHeight
 
 	if result.Width != expectedWidth {
 		t.Errorf("expected width %f, got %f", expectedWidth, result.Width)
@@ -480,18 +482,22 @@ func TestConnectionPointsAreOnTeamEdges(t *testing.T) {
 }
 
 func TestAllTeamTypesHaveCorrectDimensions(t *testing.T) {
-	teamTypes := []model.TeamType{
-		model.StreamAligned,
-		model.Platform,
-		model.Enabling,
-		model.ComplicatedSubsystem,
+	tests := []struct {
+		teamType       model.TeamType
+		expectedWidth  float64
+		expectedHeight float64
+	}{
+		{model.StreamAligned, StreamAlignedWidth, StreamAlignedHeight},
+		{model.Platform, TeamWidth, TeamHeight},
+		{model.Enabling, TeamWidth, TeamHeight},
+		{model.ComplicatedSubsystem, TeamWidth, TeamHeight},
 	}
 
-	for _, tt := range teamTypes {
-		t.Run(tt.String(), func(t *testing.T) {
+	for _, tt := range tests {
+		t.Run(tt.teamType.String(), func(t *testing.T) {
 			diagram := &model.Diagram{
 				Teams: []model.Team{
-					{Name: "Test", Type: tt},
+					{Name: "Test", Type: tt.teamType},
 				},
 			}
 			result := Layout(diagram)
@@ -501,12 +507,97 @@ func TestAllTeamTypesHaveCorrectDimensions(t *testing.T) {
 			}
 
 			team := result.Teams[0]
-			if team.Width != TeamWidth {
-				t.Errorf("expected width %f, got %f", TeamWidth, team.Width)
+			if team.Width != tt.expectedWidth {
+				t.Errorf("expected width %f, got %f", tt.expectedWidth, team.Width)
 			}
-			if team.Height != TeamHeight {
-				t.Errorf("expected height %f, got %f", TeamHeight, team.Height)
+			if team.Height != tt.expectedHeight {
+				t.Errorf("expected height %f, got %f", tt.expectedHeight, team.Height)
 			}
 		})
+	}
+}
+
+func TestXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Stream Team", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+		},
+		Interactions: []model.Interaction{
+			{From: "Stream Team", To: "Platform", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	conn := result.Connections[0]
+
+	// For vertical x-as-a-service connections, the X coordinates must be identical
+	// This ensures the U-shapes are vertically aligned
+	if conn.From.X != conn.To.X {
+		t.Errorf("x-as-a-service connection points must be vertically aligned: From.X=%f, To.X=%f",
+			conn.From.X, conn.To.X)
+	}
+}
+
+func TestMultipleXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+			{Name: "Subsystem", Type: model.ComplicatedSubsystem},
+		},
+		Interactions: []model.Interaction{
+			{From: "Team A", To: "Platform", Mode: model.XAsAService},
+			{From: "Team B", To: "Subsystem", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 2 {
+		t.Fatalf("expected 2 connections, got %d", len(result.Connections))
+	}
+
+	for _, conn := range result.Connections {
+		if conn.Mode == model.XAsAService {
+			// For vertical connections, X coordinates must match
+			if conn.From.X != conn.To.X {
+				t.Errorf("x-as-a-service connection %s->%s must be vertically aligned: From.X=%f, To.X=%f",
+					conn.FromTeam, conn.ToTeam, conn.From.X, conn.To.X)
+			}
+		}
+	}
+}
+
+func TestStreamAlignedTeamsAreWider(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Stream", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+		},
+	}
+	result := Layout(diagram)
+
+	var streamTeam, platformTeam *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Type == model.StreamAligned {
+			streamTeam = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Type == model.Platform {
+			platformTeam = &result.Teams[i]
+		}
+	}
+
+	if streamTeam == nil || platformTeam == nil {
+		t.Fatal("could not find teams")
+	}
+
+	if streamTeam.Width <= platformTeam.Width {
+		t.Errorf("stream-aligned team should be wider: stream=%f, platform=%f",
+			streamTeam.Width, platformTeam.Width)
 	}
 }

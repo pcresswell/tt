@@ -9,14 +9,16 @@ import (
 
 // Configuration constants
 const (
-	TeamWidth          = 150.0
-	TeamHeight         = 60.0
-	VerticalTeamWidth  = 90.0
-	VerticalTeamHeight = 80.0
-	HorizontalGap      = 60.0
-	VerticalGap        = 50.0
-	Padding            = 50.0
-	RowGap             = 20.0
+	TeamWidth              = 150.0
+	TeamHeight             = 60.0
+	StreamAlignedWidth     = 200.0 // Stream-aligned teams are wider
+	StreamAlignedHeight    = 60.0
+	VerticalTeamWidth      = 90.0
+	VerticalTeamHeight     = 80.0
+	HorizontalGap          = 60.0
+	VerticalGap            = 50.0
+	Padding                = 50.0
+	RowGap                 = 20.0
 )
 
 // Position represents a 2D position
@@ -216,6 +218,9 @@ func getTeamDimensions(teamType model.TeamType) (float64, float64) {
 	if teamType.IsVertical() {
 		return VerticalTeamWidth, VerticalTeamHeight
 	}
+	if teamType == model.StreamAligned {
+		return StreamAlignedWidth, StreamAlignedHeight
+	}
 	return TeamWidth, TeamHeight
 }
 
@@ -299,19 +304,40 @@ func calculateConnectionPoints(from, to TeamLayout) (Position, Position) {
 			toPos = Position{X: to.Position.X + to.Width, Y: toCenter.Y}
 		}
 	} else {
-		// Vertical connection
+		// Vertical connection - use the same X for both points to ensure vertical alignment
+		// Find the X coordinate where both teams overlap, or use the narrower team's center
+		alignX := findAlignmentX(from, to)
+
 		if dy > 0 {
 			// To is below From
-			fromPos = Position{X: fromCenter.X, Y: from.Position.Y + from.Height}
-			toPos = Position{X: toCenter.X, Y: to.Position.Y}
+			fromPos = Position{X: alignX, Y: from.Position.Y + from.Height}
+			toPos = Position{X: alignX, Y: to.Position.Y}
 		} else {
 			// To is above From
-			fromPos = Position{X: fromCenter.X, Y: from.Position.Y}
-			toPos = Position{X: toCenter.X, Y: to.Position.Y + to.Height}
+			fromPos = Position{X: alignX, Y: from.Position.Y}
+			toPos = Position{X: alignX, Y: to.Position.Y + to.Height}
 		}
 	}
 
 	return fromPos, toPos
+}
+
+// findAlignmentX finds the X coordinate for vertical alignment between two teams
+func findAlignmentX(from, to TeamLayout) float64 {
+	// Find the horizontal overlap region
+	overlapLeft := math.Max(from.Position.X, to.Position.X)
+	overlapRight := math.Min(from.Position.X+from.Width, to.Position.X+to.Width)
+
+	// If teams overlap horizontally, use the center of the overlap
+	if overlapLeft < overlapRight {
+		return (overlapLeft + overlapRight) / 2
+	}
+
+	// If no overlap, use the center of the narrower team
+	if from.Width < to.Width {
+		return from.Center().X
+	}
+	return to.Center().X
 }
 
 // positionEnablingTeamsForOverlap moves enabling teams to overlap with their facilitating or collaborating targets
