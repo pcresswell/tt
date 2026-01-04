@@ -232,7 +232,8 @@ func (r *Renderer) drawInteractionShape(conn layout.ConnectionLayout) {
 
 	switch conn.Mode {
 	case model.Collaboration:
-		// No separate shape - teams overlap visually
+		// Draw hatches in the intersection area
+		r.drawCollaborationHatches(conn)
 	case model.XAsAService:
 		r.drawXShape(midX, midY, interactionSize, conn.From.X, conn.From.Y, conn.To.X, conn.To.Y)
 	case model.Facilitating:
@@ -393,37 +394,37 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 }
 
 func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
-	// Find the enabling team and target team by checking which teams overlap
-	var enablingTeam, targetTeam *layout.TeamLayout
-
-	// First, find the enabling team
+	// Find the teams involved in this connection
+	var fromTeam, toTeam *layout.TeamLayout
 	for i := range r.layout.Teams {
 		team := &r.layout.Teams[i]
-		if team.Team.Type == model.Enabling {
-			enablingTeam = team
-			break
+		if team.Team.Name == conn.FromTeam {
+			fromTeam = team
+		}
+		if team.Team.Name == conn.ToTeam {
+			toTeam = team
 		}
 	}
 
-	if enablingTeam == nil {
+	if fromTeam == nil || toTeam == nil {
 		return
 	}
 
-	// Find the team that overlaps with the enabling team (that's not itself)
-	for i := range r.layout.Teams {
-		team := &r.layout.Teams[i]
-		if team.Team.Type == model.Enabling {
-			continue
-		}
-
-		// Check if this team overlaps with the enabling team
-		if teamsOverlap(enablingTeam, team) {
-			targetTeam = team
-			break
-		}
+	// Only draw dots if an enabling team is involved
+	var enablingTeam, targetTeam *layout.TeamLayout
+	if fromTeam.Team.Type == model.Enabling {
+		enablingTeam = fromTeam
+		targetTeam = toTeam
+	} else if toTeam.Team.Type == model.Enabling {
+		enablingTeam = toTeam
+		targetTeam = fromTeam
+	} else {
+		// No enabling team involved, nothing to draw
+		return
 	}
 
-	if targetTeam == nil {
+	// Check if teams overlap
+	if !teamsOverlap(enablingTeam, targetTeam) {
 		return
 	}
 
@@ -459,6 +460,93 @@ func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
 			r.ctx.Fill()
 		}
 	}
+}
+
+func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
+	// Find the teams involved in this connection
+	var fromTeam, toTeam *layout.TeamLayout
+	for i := range r.layout.Teams {
+		team := &r.layout.Teams[i]
+		if team.Team.Name == conn.FromTeam {
+			fromTeam = team
+		}
+		if team.Team.Name == conn.ToTeam {
+			toTeam = team
+		}
+	}
+
+	if fromTeam == nil || toTeam == nil {
+		return
+	}
+
+	// Only draw hatches if an enabling team is involved
+	var enablingTeam, targetTeam *layout.TeamLayout
+	if fromTeam.Team.Type == model.Enabling {
+		enablingTeam = fromTeam
+		targetTeam = toTeam
+	} else if toTeam.Team.Type == model.Enabling {
+		enablingTeam = toTeam
+		targetTeam = fromTeam
+	} else {
+		// No enabling team involved, nothing to draw
+		return
+	}
+
+	// Check if teams overlap
+	if !teamsOverlap(enablingTeam, targetTeam) {
+		return
+	}
+
+	// Calculate the intersection rectangle
+	intersectLeft := math.Max(enablingTeam.Position.X, targetTeam.Position.X)
+	intersectRight := math.Min(enablingTeam.Position.X+enablingTeam.Width, targetTeam.Position.X+targetTeam.Width)
+	intersectTop := math.Max(enablingTeam.Position.Y, targetTeam.Position.Y)
+	intersectBottom := math.Min(enablingTeam.Position.Y+enablingTeam.Height, targetTeam.Position.Y+targetTeam.Height)
+
+	// Check if there's actually an intersection
+	if intersectLeft >= intersectRight || intersectTop >= intersectBottom {
+		return
+	}
+
+	// Draw border around the intersection area
+	borderColor := model.Enabling.BorderColor()
+	r.ctx.SetColor(borderColor)
+	r.ctx.SetLineWidth(borderWidth)
+	r.ctx.DrawRoundedRectangle(intersectLeft, intersectTop, intersectRight-intersectLeft, intersectBottom-intersectTop, cornerRadius)
+	r.ctx.Stroke()
+
+	// Draw cross-hatches (diagonal lines in both directions) in the intersection area
+	r.ctx.SetColor(borderColor)
+	r.ctx.SetLineWidth(4.0)
+
+	hatchSpacing := 8.0
+	width := intersectRight - intersectLeft
+	height := intersectBottom - intersectTop
+
+	// Clip to the intersection area
+	r.ctx.Push()
+	r.ctx.DrawRoundedRectangle(intersectLeft, intersectTop, width, height, cornerRadius)
+	r.ctx.Clip()
+
+	// Draw diagonal lines from top-left to bottom-right
+	for offset := -height; offset <= width; offset += hatchSpacing {
+		x1 := intersectLeft + offset
+		y1 := intersectTop
+		x2 := intersectLeft + offset + height
+		y2 := intersectBottom
+		r.ctx.DrawLine(x1, y1, x2, y2)
+	}
+
+	// Draw diagonal lines from top-right to bottom-left (cross pattern)
+	for offset := -height; offset <= width; offset += hatchSpacing {
+		x1 := intersectLeft + offset + height
+		y1 := intersectTop
+		x2 := intersectLeft + offset
+		y2 := intersectBottom
+		r.ctx.DrawLine(x1, y1, x2, y2)
+	}
+	r.ctx.Stroke()
+	r.ctx.Pop()
 }
 
 func teamsOverlap(a, b *layout.TeamLayout) bool {

@@ -44,6 +44,8 @@ func (t TeamLayout) Center() Position {
 type ConnectionLayout struct {
 	From            Position
 	To              Position
+	FromTeam        string
+	ToTeam          string
 	Label           string
 	Mode            model.InteractionMode
 	IsDashed        bool
@@ -149,8 +151,8 @@ func Layout(diagram *model.Diagram) *DiagramLayout {
 	// Center rows that are narrower than the widest row
 	centerRows(result, maxRowWidth)
 
-	// Position enabling teams to overlap with their facilitating targets
-	positionEnablingTeamsForFacilitating(result, diagram.Interactions, teamIndex)
+	// Position enabling teams to overlap with their facilitating or collaborating targets
+	positionEnablingTeamsForOverlap(result, diagram.Interactions, teamIndex)
 
 	// Create connections for interactions
 	for _, interaction := range diagram.Interactions {
@@ -166,10 +168,12 @@ func Layout(diagram *model.Diagram) *DiagramLayout {
 		fromPos, toPos := calculateConnectionPoints(fromTeam, toTeam)
 
 		conn := ConnectionLayout{
-			From:  fromPos,
-			To:    toPos,
-			Label: interaction.Mode.String(),
-			Mode:  interaction.Mode,
+			From:     fromPos,
+			To:       toPos,
+			FromTeam: interaction.From,
+			ToTeam:   interaction.To,
+			Label:    interaction.Mode.String(),
+			Mode:     interaction.Mode,
 		}
 
 		// Set visual properties based on interaction mode
@@ -310,10 +314,10 @@ func calculateConnectionPoints(from, to TeamLayout) (Position, Position) {
 	return fromPos, toPos
 }
 
-// positionEnablingTeamsForFacilitating moves enabling teams to overlap with their facilitating targets
-func positionEnablingTeamsForFacilitating(layout *DiagramLayout, interactions []model.Interaction, teamIndex map[string]int) {
+// positionEnablingTeamsForOverlap moves enabling teams to overlap with their facilitating or collaborating targets
+func positionEnablingTeamsForOverlap(layout *DiagramLayout, interactions []model.Interaction, teamIndex map[string]int) {
 	for _, interaction := range interactions {
-		if interaction.Mode != model.Facilitating {
+		if interaction.Mode != model.Facilitating && interaction.Mode != model.Collaboration {
 			continue
 		}
 
