@@ -226,3 +226,124 @@ func TestLayoutUnknownTeamInInteraction(t *testing.T) {
 		t.Errorf("expected 0 connections for unknown team, got %d", len(result.Connections))
 	}
 }
+
+func TestConnectionLayoutHasTeamNames(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+		},
+		Interactions: []model.Interaction{
+			{From: "Team A", To: "Platform", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	conn := result.Connections[0]
+	if conn.FromTeam != "Team A" {
+		t.Errorf("expected FromTeam 'Team A', got %q", conn.FromTeam)
+	}
+	if conn.ToTeam != "Platform" {
+		t.Errorf("expected ToTeam 'Platform', got %q", conn.ToTeam)
+	}
+}
+
+func TestEnablingTeamOverlapsForFacilitating(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablingTeam, targetTeam *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablingTeam = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Target" {
+			targetTeam = &result.Teams[i]
+		}
+	}
+
+	if enablingTeam == nil || targetTeam == nil {
+		t.Fatal("could not find teams in layout")
+	}
+
+	// Enabling team should overlap with target team
+	if !overlaps(*enablingTeam, *targetTeam) {
+		t.Error("expected enabling team to overlap with target team for facilitating")
+	}
+}
+
+func TestEnablingTeamOverlapsForCollaboration(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Collaboration},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablingTeam, targetTeam *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablingTeam = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Target" {
+			targetTeam = &result.Teams[i]
+		}
+	}
+
+	if enablingTeam == nil || targetTeam == nil {
+		t.Fatal("could not find teams in layout")
+	}
+
+	// Enabling team should overlap with target team for collaboration too
+	if !overlaps(*enablingTeam, *targetTeam) {
+		t.Error("expected enabling team to overlap with target team for collaboration")
+	}
+}
+
+func TestNonEnablingTeamsDoNotOverlapForCollaboration(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+		},
+		Interactions: []model.Interaction{
+			{From: "Team A", To: "Team B", Mode: model.Collaboration},
+		},
+	}
+	result := Layout(diagram)
+
+	var teamA, teamB *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Team A" {
+			teamA = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Team B" {
+			teamB = &result.Teams[i]
+		}
+	}
+
+	if teamA == nil || teamB == nil {
+		t.Fatal("could not find teams in layout")
+	}
+
+	// Non-enabling teams should NOT overlap for collaboration
+	if overlaps(*teamA, *teamB) {
+		t.Error("non-enabling teams should not overlap for collaboration")
+	}
+}
