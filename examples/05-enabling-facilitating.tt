@@ -1,0 +1,9 @@
+# 05 - Enabling Team Facilitating
+# An enabling team helping a stream-aligned team adopt new practices
+
+stream-aligned "Product Team"
+platform "Cloud Platform"
+enabling "DevOps Enablers"
+
+"Product Team" -> "Cloud Platform" : x-as-a-service
+"DevOps Enablers" -> "Product Team" : facilitating

@@ -439,16 +439,46 @@ func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
 		return
 	}
 
-	// Draw border around the intersection area
+	// Clear any active clips from previous drawing operations
+	r.ctx.ResetClip()
+
+	// Determine which corners should be rounded
+	// Round if on outer edge of enabling team OR on outer edge of target team
+	enablingLeft := enablingTeam.Position.X
+	enablingRight := enablingTeam.Position.X + enablingTeam.Width
+	enablingTop := enablingTeam.Position.Y
+	enablingBottom := enablingTeam.Position.Y + enablingTeam.Height
+
+	targetLeft := targetTeam.Position.X
+	targetRight := targetTeam.Position.X + targetTeam.Width
+	targetTop := targetTeam.Position.Y
+	targetBottom := targetTeam.Position.Y + targetTeam.Height
+
+	// Round a corner if it's on the outer edge of either team
+	roundTL := (intersectLeft == enablingLeft && intersectTop == enablingTop) ||
+		(intersectLeft == targetLeft && intersectTop == targetTop)
+	roundTR := (intersectRight == enablingRight && intersectTop == enablingTop) ||
+		(intersectRight == targetRight && intersectTop == targetTop)
+	roundBR := (intersectRight == enablingRight && intersectBottom == enablingBottom) ||
+		(intersectRight == targetRight && intersectBottom == targetBottom)
+	roundBL := (intersectLeft == enablingLeft && intersectBottom == enablingBottom) ||
+		(intersectLeft == targetLeft && intersectBottom == targetBottom)
+
+	// Draw border around the intersection area with selective rounding
 	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
 	r.ctx.SetLineWidth(borderWidth)
-	r.ctx.DrawRoundedRectangle(intersectLeft, intersectTop, intersectRight-intersectLeft, intersectBottom-intersectTop, cornerRadius)
+	width := intersectRight - intersectLeft
+	height := intersectBottom - intersectTop
+	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
 	r.ctx.Stroke()
 
-	// Draw dots in the intersection area
-	r.ctx.SetColor(borderColor)
+	// Draw dots in the intersection area (clip to selective rounded rect)
+	r.ctx.Push()
+	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
+	r.ctx.Clip()
 
+	r.ctx.SetColor(borderColor)
 	dotRadius := 2.0
 	dotSpacing := 8.0
 	paddingY := 5.0
@@ -460,6 +490,7 @@ func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
 			r.ctx.Fill()
 		}
 	}
+	r.ctx.Pop()
 }
 
 func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
@@ -507,12 +538,38 @@ func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
 	if intersectLeft >= intersectRight || intersectTop >= intersectBottom {
 		return
 	}
+	// Clear any active clips from previous drawing operations
+	r.ctx.ResetClip()
 
-	// Draw border around the intersection area
+	// Determine which corners should be rounded
+	// Round if on outer edge of enabling team OR on outer edge of target team
+	enablingLeft := enablingTeam.Position.X
+	enablingRight := enablingTeam.Position.X + enablingTeam.Width
+	enablingTop := enablingTeam.Position.Y
+	enablingBottom := enablingTeam.Position.Y + enablingTeam.Height
+
+	targetLeft := targetTeam.Position.X
+	targetRight := targetTeam.Position.X + targetTeam.Width
+	targetTop := targetTeam.Position.Y
+	targetBottom := targetTeam.Position.Y + targetTeam.Height
+
+	// Round a corner if it's on the outer edge of either team
+	roundTL := (intersectLeft == enablingLeft && intersectTop == enablingTop) ||
+		(intersectLeft == targetLeft && intersectTop == targetTop)
+	roundTR := (intersectRight == enablingRight && intersectTop == enablingTop) ||
+		(intersectRight == targetRight && intersectTop == targetTop)
+	roundBR := (intersectRight == enablingRight && intersectBottom == enablingBottom) ||
+		(intersectRight == targetRight && intersectBottom == targetBottom)
+	roundBL := (intersectLeft == enablingLeft && intersectBottom == enablingBottom) ||
+		(intersectLeft == targetLeft && intersectBottom == targetBottom)
+
+	// Draw border around the intersection area with selective rounding
 	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
 	r.ctx.SetLineWidth(borderWidth)
-	r.ctx.DrawRoundedRectangle(intersectLeft, intersectTop, intersectRight-intersectLeft, intersectBottom-intersectTop, cornerRadius)
+	width := intersectRight - intersectLeft
+	height := intersectBottom - intersectTop
+	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
 	r.ctx.Stroke()
 
 	// Draw cross-hatches (diagonal lines in both directions) in the intersection area
@@ -520,12 +577,10 @@ func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
 	r.ctx.SetLineWidth(4.0)
 
 	hatchSpacing := 8.0
-	width := intersectRight - intersectLeft
-	height := intersectBottom - intersectTop
 
-	// Clip to the intersection area
+	// Clip to the intersection area with selective rounding
 	r.ctx.Push()
-	r.ctx.DrawRoundedRectangle(intersectLeft, intersectTop, width, height, cornerRadius)
+	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
 	r.ctx.Clip()
 
 	// Draw diagonal lines from top-left to bottom-right
@@ -773,5 +828,50 @@ func (r *Renderer) drawRoundedRect(x, y, w, h, radius float64) {
 	r.ctx.DrawArc(x+radius, y+h-radius, radius, math.Pi/2, math.Pi)
 	r.ctx.LineTo(x, y+radius)
 	r.ctx.DrawArc(x+radius, y+radius, radius, math.Pi, 3*math.Pi/2)
+	r.ctx.ClosePath()
+}
+
+// drawSelectiveRoundedRect draws a rectangle with selective corner rounding
+// roundTL, roundTR, roundBR, roundBL control which corners are rounded
+func (r *Renderer) drawSelectiveRoundedRect(x, y, w, h, radius float64, roundTL, roundTR, roundBR, roundBL bool) {
+	// Top-left corner
+	if roundTL {
+		r.ctx.MoveTo(x+radius, y)
+	} else {
+		r.ctx.MoveTo(x, y)
+	}
+
+	// Top edge to top-right corner
+	if roundTR {
+		r.ctx.LineTo(x+w-radius, y)
+		r.ctx.DrawArc(x+w-radius, y+radius, radius, -math.Pi/2, 0)
+	} else {
+		r.ctx.LineTo(x+w, y)
+	}
+
+	// Right edge to bottom-right corner
+	if roundBR {
+		r.ctx.LineTo(x+w, y+h-radius)
+		r.ctx.DrawArc(x+w-radius, y+h-radius, radius, 0, math.Pi/2)
+	} else {
+		r.ctx.LineTo(x+w, y+h)
+	}
+
+	// Bottom edge to bottom-left corner
+	if roundBL {
+		r.ctx.LineTo(x+radius, y+h)
+		r.ctx.DrawArc(x+radius, y+h-radius, radius, math.Pi/2, math.Pi)
+	} else {
+		r.ctx.LineTo(x, y+h)
+	}
+
+	// Left edge to top-left corner
+	if roundTL {
+		r.ctx.LineTo(x, y+radius)
+		r.ctx.DrawArc(x+radius, y+radius, radius, math.Pi, 3*math.Pi/2)
+	} else {
+		r.ctx.LineTo(x, y)
+	}
+
 	r.ctx.ClosePath()
 }

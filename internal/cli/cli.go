@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"image"
 	"image/jpeg"
 	"image/png"
 	"os"
@@ -9,11 +10,14 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/image/draw"
 
 	"topo/internal/layout"
 	"topo/internal/parser"
 	"topo/internal/render"
 )
+
+const maxImageDimension = 1568 // Max pixels for Claude API without auto-scaling
 
 var (
 	version = "dev"
@@ -118,6 +122,9 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to render diagram: %w", err)
 	}
 
+	// Rescale if image exceeds max dimension
+	img = rescaleIfNeeded(img)
+
 	// Determine output format from extension
 	ext := strings.ToLower(filepath.Ext(outputFile))
 	if ext == "" {
@@ -150,4 +157,31 @@ func runGenerate(cmd *cobra.Command, args []string) error {
 		outputFile, len(diagram.Teams), len(diagram.Interactions), len(diagram.Dependencies))
 
 	return nil
+}
+
+// rescaleIfNeeded scales down the image if either dimension exceeds maxImageDimension
+func rescaleIfNeeded(img image.Image) image.Image {
+	bounds := img.Bounds()
+	width := bounds.Dx()
+	height := bounds.Dy()
+
+	// Check if rescaling is needed
+	if width <= maxImageDimension && height <= maxImageDimension {
+		return img
+	}
+
+	// Calculate scale factor to fit within maxImageDimension
+	scale := float64(maxImageDimension) / float64(width)
+	if float64(height)*scale > float64(maxImageDimension) {
+		scale = float64(maxImageDimension) / float64(height)
+	}
+
+	newWidth := int(float64(width) * scale)
+	newHeight := int(float64(height) * scale)
+
+	// Create scaled image using high-quality CatmullRom interpolation
+	dst := image.NewRGBA(image.Rect(0, 0, newWidth, newHeight))
+	draw.CatmullRom.Scale(dst, dst.Bounds(), img, bounds, draw.Over, nil)
+
+	return dst
 }

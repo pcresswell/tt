@@ -517,7 +517,7 @@ func TestAllTeamTypesHaveCorrectDimensions(t *testing.T) {
 	}
 }
 
-func TestXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
+func TestXAsAServiceConnectionsGoDownward(t *testing.T) {
 	diagram := &model.Diagram{
 		Teams: []model.Team{
 			{Name: "Stream Team", Type: model.StreamAligned},
@@ -535,15 +535,37 @@ func TestXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
 
 	conn := result.Connections[0]
 
-	// For vertical x-as-a-service connections, the X coordinates must be identical
-	// This ensures the U-shapes are vertically aligned
-	if conn.From.X != conn.To.X {
-		t.Errorf("x-as-a-service connection points must be vertically aligned: From.X=%f, To.X=%f",
-			conn.From.X, conn.To.X)
+	// The From point should be above the To point
+	if conn.From.Y >= conn.To.Y {
+		t.Errorf("x-as-a-service connection should go downward: From.Y=%f, To.Y=%f",
+			conn.From.Y, conn.To.Y)
+	}
+
+	// Single connections should be centered on their teams
+	// (with spread logic, single connections use team centers)
+	var fromTeam, toTeam TeamLayout
+	for _, team := range result.Teams {
+		if team.Team.Name == "Stream Team" {
+			fromTeam = team
+		} else if team.Team.Name == "Platform" {
+			toTeam = team
+		}
+	}
+
+	fromCenter := fromTeam.Position.X + fromTeam.Width/2
+	toCenter := toTeam.Position.X + toTeam.Width/2
+
+	if conn.From.X != fromCenter {
+		t.Errorf("single connection should exit from team center: From.X=%f, expected %f",
+			conn.From.X, fromCenter)
+	}
+	if conn.To.X != toCenter {
+		t.Errorf("single connection should enter at team center: To.X=%f, expected %f",
+			conn.To.X, toCenter)
 	}
 }
 
-func TestMultipleXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
+func TestXAsAServiceConnectionsAreVertical(t *testing.T) {
 	diagram := &model.Diagram{
 		Teams: []model.Team{
 			{Name: "Team A", Type: model.StreamAligned},
@@ -564,11 +586,100 @@ func TestMultipleXAsAServiceConnectionsAreVerticallyAligned(t *testing.T) {
 
 	for _, conn := range result.Connections {
 		if conn.Mode == model.XAsAService {
-			// For vertical connections, X coordinates must match
-			if conn.From.X != conn.To.X {
-				t.Errorf("x-as-a-service connection %s->%s must be vertically aligned: From.X=%f, To.X=%f",
-					conn.FromTeam, conn.ToTeam, conn.From.X, conn.To.X)
+			// Connection should be vertical (From.Y != To.Y)
+			// Subsystems may be above or below stream teams based on optimization
+			if conn.From.Y == conn.To.Y {
+				t.Errorf("x-as-a-service connection %s->%s should be vertical: From.Y=%f, To.Y=%f",
+					conn.FromTeam, conn.ToTeam, conn.From.Y, conn.To.Y)
 			}
+		}
+	}
+}
+
+func TestStreamAlignedTeamsArrangedHorizontally(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+			{Name: "Team C", Type: model.StreamAligned},
+		},
+	}
+	result := Layout(diagram)
+
+	// Find all stream-aligned teams
+	var streamTeams []TeamLayout
+	for _, team := range result.Teams {
+		if team.Team.Type == model.StreamAligned {
+			streamTeams = append(streamTeams, team)
+		}
+	}
+
+	if len(streamTeams) != 3 {
+		t.Fatalf("expected 3 stream-aligned teams, got %d", len(streamTeams))
+	}
+
+	// All stream-aligned teams should have the same Y position (same row)
+	firstY := streamTeams[0].Position.Y
+	for _, team := range streamTeams {
+		if team.Position.Y != firstY {
+			t.Errorf("stream-aligned team %s has Y=%f, expected %f (all should be in same row)",
+				team.Team.Name, team.Position.Y, firstY)
+		}
+	}
+
+	// Each team should be to the right of the previous one (increasing X)
+	for i := 1; i < len(streamTeams); i++ {
+		if streamTeams[i].Position.X <= streamTeams[i-1].Position.X {
+			t.Errorf("stream-aligned teams not arranged horizontally: %s at X=%f, %s at X=%f",
+				streamTeams[i-1].Team.Name, streamTeams[i-1].Position.X,
+				streamTeams[i].Team.Name, streamTeams[i].Position.X)
+		}
+	}
+}
+
+func TestPlatformTeamsBelowStreamAligned(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+			{Name: "Subsystem", Type: model.ComplicatedSubsystem},
+		},
+	}
+	result := Layout(diagram)
+
+	var streamTeams, platformTeams []TeamLayout
+	for _, team := range result.Teams {
+		if team.Team.Type == model.StreamAligned {
+			streamTeams = append(streamTeams, team)
+		} else if team.Team.Type == model.Platform || team.Team.Type == model.ComplicatedSubsystem {
+			platformTeams = append(platformTeams, team)
+		}
+	}
+
+	// Stream-aligned teams should be in a horizontal row (same Y)
+	streamY := streamTeams[0].Position.Y
+	for _, team := range streamTeams {
+		if team.Position.Y != streamY {
+			t.Errorf("stream-aligned teams should all have same Y: expected %f, got %f for %s",
+				streamY, team.Position.Y, team.Team.Name)
+		}
+	}
+
+	// Find the bottom of all stream-aligned teams
+	streamBottom := 0.0
+	for _, team := range streamTeams {
+		bottom := team.Position.Y + team.Height
+		if bottom > streamBottom {
+			streamBottom = bottom
+		}
+	}
+
+	// Platform teams should be BELOW all stream-aligned teams
+	for _, team := range platformTeams {
+		if team.Position.Y <= streamBottom {
+			t.Errorf("platform team %s should be below all stream-aligned teams: Y=%f, stream bottom=%f",
+				team.Team.Name, team.Position.Y, streamBottom)
 		}
 	}
 }
@@ -674,8 +785,8 @@ func TestFindAlignmentXUsesNarrowerTeam(t *testing.T) {
 	}
 }
 
-func TestVerticalConnectionAlignmentWithDifferentWidths(t *testing.T) {
-	// Stream-aligned team (wider) above a platform team (narrower)
+func TestVerticalConnectionBoundsCheck(t *testing.T) {
+	// Stream-aligned team (top) connected to platform team (bottom row)
 	diagram := &model.Diagram{
 		Teams: []model.Team{
 			{Name: "Wide Stream", Type: model.StreamAligned},
@@ -693,12 +804,6 @@ func TestVerticalConnectionAlignmentWithDifferentWidths(t *testing.T) {
 
 	conn := result.Connections[0]
 
-	// Both connection points must have the same X for vertical alignment
-	if conn.From.X != conn.To.X {
-		t.Errorf("connection points must be vertically aligned: From.X=%f, To.X=%f",
-			conn.From.X, conn.To.X)
-	}
-
 	// The aligned X should be within the bounds of both teams
 	var streamTeam, platformTeam *TeamLayout
 	for i := range result.Teams {
@@ -708,6 +813,12 @@ func TestVerticalConnectionAlignmentWithDifferentWidths(t *testing.T) {
 		if result.Teams[i].Team.Name == "Narrow Platform" {
 			platformTeam = &result.Teams[i]
 		}
+	}
+
+	// Connection should go downward
+	if conn.From.Y >= conn.To.Y {
+		t.Errorf("connection should go downward: From.Y=%f, To.Y=%f",
+			conn.From.Y, conn.To.Y)
 	}
 
 	// Connection X should be within stream team bounds
@@ -746,5 +857,226 @@ func TestHorizontalConnectionsAreNotAffected(t *testing.T) {
 	conn := result.Connections[0]
 	if conn.FromTeam != "Left" || conn.ToTeam != "Right" {
 		t.Errorf("unexpected connection teams: %s -> %s", conn.FromTeam, conn.ToTeam)
+	}
+}
+
+func TestEnablingTeamIsVerticalForFacilitating(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablers *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+			break
+		}
+	}
+
+	if enablers == nil {
+		t.Fatal("could not find Enablers team")
+	}
+
+	// Enabling team should be vertical (taller than wide) after dimension swap
+	if enablers.Height <= enablers.Width {
+		t.Errorf("enabling team should be vertical (tall): height=%f, width=%f",
+			enablers.Height, enablers.Width)
+	}
+}
+
+func TestEnablingTeamIsVerticalForCollaboration(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Collaboration},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablers *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+			break
+		}
+	}
+
+	if enablers == nil {
+		t.Fatal("could not find Enablers team")
+	}
+
+	// Enabling team should be vertical (taller than wide) after dimension swap
+	if enablers.Height <= enablers.Width {
+		t.Errorf("enabling team should be vertical (tall): height=%f, width=%f",
+			enablers.Height, enablers.Width)
+	}
+}
+
+func TestEnablingTeamElbowPositioning(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablers, target *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Target" {
+			target = &result.Teams[i]
+		}
+	}
+
+	if enablers == nil || target == nil {
+		t.Fatal("could not find teams")
+	}
+
+	// Enabling team should be positioned at bottom-right of target (elbow shape)
+	// Enablers right edge should be at or past target's right edge
+	// (with expansion, target may extend to meet the enabling team)
+	enablersRight := enablers.Position.X + enablers.Width
+	targetRight := target.Position.X + target.Width
+
+	if enablersRight < targetRight {
+		t.Errorf("enabling team should extend to at least target's right edge: enablers right=%f, target right=%f",
+			enablersRight, targetRight)
+	}
+
+	// Enablers bottom should align with target bottom
+	enablersBottom := enablers.Position.Y + enablers.Height
+	targetBottom := target.Position.Y + target.Height
+
+	if enablersBottom != targetBottom {
+		t.Errorf("enabling team bottom should align with target bottom: enablers=%f, target=%f",
+			enablersBottom, targetBottom)
+	}
+}
+
+func TestEnablingTeamOverlapsOnRight(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers", To: "Target", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	var enablers, target *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Target" {
+			target = &result.Teams[i]
+		}
+	}
+
+	if enablers == nil || target == nil {
+		t.Fatal("could not find teams")
+	}
+
+	// Enabling team should start inside target (overlapping on right side)
+	if enablers.Position.X >= target.Position.X+target.Width {
+		t.Errorf("enabling team should overlap target on right side: enablers X=%f, target right=%f",
+			enablers.Position.X, target.Position.X+target.Width)
+	}
+
+	// Enabling team should start to the right of target's left edge
+	targetCenter := target.Position.X + target.Width/2
+	if enablers.Position.X < targetCenter {
+		t.Errorf("enabling team should be on right side of target: enablers X=%f, target center=%f",
+			enablers.Position.X, targetCenter)
+	}
+}
+
+func TestEnablingTeamWithoutInteractionNotRepositioned(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target", Type: model.StreamAligned},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		// No interactions - enabling team should not be repositioned
+	}
+	result := Layout(diagram)
+
+	var enablers *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+			break
+		}
+	}
+
+	if enablers == nil {
+		t.Fatal("could not find Enablers team")
+	}
+
+	// Without interactions, enabling team keeps original dimensions (not swapped)
+	// Original dimensions are TeamWidth x TeamHeight (150 x 60), so wider than tall
+	if enablers.Height > enablers.Width {
+		t.Errorf("enabling team without facilitating/collaboration should not be vertical: height=%f, width=%f",
+			enablers.Height, enablers.Width)
+	}
+}
+
+func TestMultipleEnablingTeamsPositionedCorrectly(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Target A", Type: model.StreamAligned},
+			{Name: "Target B", Type: model.StreamAligned},
+			{Name: "Enablers A", Type: model.Enabling},
+			{Name: "Enablers B", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Enablers A", To: "Target A", Mode: model.Facilitating},
+			{From: "Enablers B", To: "Target B", Mode: model.Collaboration},
+		},
+	}
+	result := Layout(diagram)
+
+	// Find all teams
+	teams := make(map[string]*TeamLayout)
+	for i := range result.Teams {
+		teams[result.Teams[i].Team.Name] = &result.Teams[i]
+	}
+
+	// Both enabling teams should be vertical
+	for _, name := range []string{"Enablers A", "Enablers B"} {
+		enabler := teams[name]
+		if enabler == nil {
+			t.Fatalf("could not find %s", name)
+		}
+		if enabler.Height <= enabler.Width {
+			t.Errorf("%s should be vertical: height=%f, width=%f",
+				name, enabler.Height, enabler.Width)
+		}
+	}
+
+	// Each enabling team should overlap its target
+	if !overlaps(*teams["Enablers A"], *teams["Target A"]) {
+		t.Error("Enablers A should overlap Target A")
+	}
+	if !overlaps(*teams["Enablers B"], *teams["Target B"]) {
+		t.Error("Enablers B should overlap Target B")
 	}
 }

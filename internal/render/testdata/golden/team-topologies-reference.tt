@@ -1,0 +1,15 @@
+# Team Topologies Reference
+# All 4 team types and 3 interaction modes
+
+stream-aligned "Team A"
+stream-aligned "Team B"
+
+platform "Platform"
+complicated-subsystem "Subsystem"
+
+enabling "Enablers"
+
+"Team A" -> "Team B" : collaboration
+"Team A" -> "Platform" : x-as-a-service
+"Team B" -> "Subsystem" : x-as-a-service
+"Enablers" -> "Team B" : collaboration

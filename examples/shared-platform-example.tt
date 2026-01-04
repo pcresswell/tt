@@ -1,0 +1,13 @@
+# Shared Platform Example
+# One platform serving multiple stream-aligned teams
+
+stream-aligned "Team A"
+stream-aligned "Team B"
+
+platform "Platform"
+
+enabling "Enablers"
+
+"Team A" -> "Platform" : x-as-a-service
+"Team B" -> "Platform" : x-as-a-service
+"Enablers" -> "Team B" : facilitating

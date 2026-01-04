@@ -1,0 +1,20 @@
+# 09 - Large Organization
+# Multiple value streams with supporting teams
+
+stream-aligned "Customer Portal"
+stream-aligned "Partner Portal"
+stream-aligned "Internal Tools"
+stream-aligned "Analytics"
+
+platform "Identity Platform"
+platform "Data Platform"
+complicated-subsystem "Reporting Engine"
+
+enabling "Platform Enablers"
+
+"Customer Portal" -> "Identity Platform" : x-as-a-service
+"Partner Portal" -> "Identity Platform" : x-as-a-service
+"Internal Tools" -> "Identity Platform" : x-as-a-service
+"Analytics" -> "Data Platform" : x-as-a-service
+"Analytics" -> "Reporting Engine" : x-as-a-service
+"Platform Enablers" -> "Internal Tools" : facilitating

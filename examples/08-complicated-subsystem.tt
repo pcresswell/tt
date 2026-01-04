@@ -1,0 +1,13 @@
+# 08 - Complicated Subsystem
+# A complicated subsystem team handling complex domain logic
+
+stream-aligned "Checkout Team"
+stream-aligned "Catalog Team"
+platform "E-commerce Platform"
+complicated-subsystem "Payment Engine"
+enabling "Security Enablers"
+
+"Checkout Team" -> "E-commerce Platform" : x-as-a-service
+"Catalog Team" -> "E-commerce Platform" : x-as-a-service
+"Checkout Team" -> "Payment Engine" : x-as-a-service
+"Security Enablers" -> "Checkout Team" : facilitating

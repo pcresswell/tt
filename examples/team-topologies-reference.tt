@@ -12,4 +12,4 @@ enabling "Enablers"
 "Team A" -> "Team B" : collaboration
 "Team A" -> "Platform" : x-as-a-service
 "Team B" -> "Subsystem" : x-as-a-service
-"Enablers" -> "Team B" : facilitating
+"Enablers" -> "Team B" : collaboration

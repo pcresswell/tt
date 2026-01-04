@@ -1,0 +1,9 @@
+# 04 - Shared Platform
+# Multiple teams consuming the same platform
+
+stream-aligned "Mobile Team"
+stream-aligned "Web Team"
+platform "API Platform"
+
+"Mobile Team" -> "API Platform" : x-as-a-service
+"Web Team" -> "API Platform" : x-as-a-service

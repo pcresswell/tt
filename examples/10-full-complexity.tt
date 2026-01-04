@@ -1,0 +1,30 @@
+# 10 - Full Complexity
+# Complex topology with all team types and interaction modes
+
+stream-aligned "Web App"
+stream-aligned "Mobile App"
+stream-aligned "API Gateway"
+stream-aligned "Search Service"
+
+platform "Cloud Infrastructure"
+platform "Observability Platform"
+
+complicated-subsystem "ML Recommendations"
+complicated-subsystem "Search Index"
+
+enabling "SRE Enablers"
+enabling "Security Team"
+
+"Web App" -> "Cloud Infrastructure" : x-as-a-service
+"Mobile App" -> "Cloud Infrastructure" : x-as-a-service
+"API Gateway" -> "Cloud Infrastructure" : x-as-a-service
+"Search Service" -> "Cloud Infrastructure" : x-as-a-service
+
+"Web App" -> "Observability Platform" : x-as-a-service
+"API Gateway" -> "Observability Platform" : x-as-a-service
+
+"Web App" -> "ML Recommendations" : x-as-a-service
+"Search Service" -> "Search Index" : x-as-a-service
+
+"SRE Enablers" -> "API Gateway" : facilitating
+"Security Team" -> "Web App" : collaboration

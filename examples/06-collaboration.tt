@@ -1,0 +1,11 @@
+# 06 - Team Collaboration
+# Enabling team collaborating closely with stream-aligned team
+
+stream-aligned "Product Team"
+stream-aligned "Data Team"
+platform "Data Platform"
+enabling "ML Enablers"
+
+"Product Team" -> "Data Platform" : x-as-a-service
+"Data Team" -> "Data Platform" : x-as-a-service
+"ML Enablers" -> "Data Team" : collaboration

@@ -1,0 +1,13 @@
+# 07 - Multiple Platforms
+# Different platforms serving different teams
+
+stream-aligned "iOS Team"
+stream-aligned "Android Team"
+stream-aligned "Backend Team"
+
+platform "Mobile Platform"
+platform "Cloud Platform"
+
+"iOS Team" -> "Mobile Platform" : x-as-a-service
+"Android Team" -> "Mobile Platform" : x-as-a-service
+"Backend Team" -> "Cloud Platform" : x-as-a-service

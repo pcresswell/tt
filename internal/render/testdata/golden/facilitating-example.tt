@@ -1,0 +1,14 @@
+# Facilitating Example
+# Dots pattern in overlap
+
+stream-aligned "Team A"
+stream-aligned "Team B"
+
+platform "Platform"
+complicated-subsystem "Subsystem"
+
+enabling "Enablers"
+
+"Team A" -> "Platform" : x-as-a-service
+"Team B" -> "Subsystem" : x-as-a-service
+"Enablers" -> "Team B" : facilitating

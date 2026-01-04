@@ -1,0 +1,7 @@
+# 03 - Platform as a Service
+# Stream-aligned team consuming platform capabilities
+
+stream-aligned "Product Team"
+platform "Cloud Platform"
+
+"Product Team" -> "Cloud Platform" : x-as-a-service
