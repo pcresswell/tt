@@ -12,7 +12,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 
 Before submitting a bug report:
 
-1. Check the [existing issues](https://github.com/petercresswell/topo/issues) to avoid duplicates
+1. Check the [existing issues](https://github.com/pcresswell/tt/issues) to avoid duplicates
 2. Use the latest version of topo
 
 When reporting a bug, please include:
@@ -51,11 +51,11 @@ Feature requests are welcome! Please:
 
 ```bash
 # Clone your fork
-git clone https://github.com/YOUR_USERNAME/topo.git
-cd topo
+git clone https://github.com/YOUR_USERNAME/tt.git
+cd tt
 
 # Add upstream remote
-git remote add upstream https://github.com/petercresswell/topo.git
+git remote add upstream https://github.com/pcresswell/tt.git
 
 # Install dependencies
 go mod download

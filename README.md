@@ -1,7 +1,7 @@
 # topo - Team Topologies Diagram Generator
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Go Report Card](https://goreportcard.com/badge/github.com/petercresswell/topo)](https://goreportcard.com/report/github.com/petercresswell/topo)
+[![Go Report Card](https://goreportcard.com/badge/github.com/pcresswell/tt)](https://goreportcard.com/report/github.com/pcresswell/tt)
 
 A CLI tool for generating [Team Topologies](https://teamtopologies.com/) diagrams from a simple text-based DSL.
 
@@ -20,14 +20,14 @@ A CLI tool for generating [Team Topologies](https://teamtopologies.com/) diagram
 ### From Source
 
 ```bash
-go install github.com/petercresswell/topo/cmd/topo@latest
+go install github.com/pcresswell/tt/cmd/topo@latest
 ```
 
 ### Build Locally
 
 ```bash
-git clone https://github.com/petercresswell/topo.git
-cd topo
+git clone https://github.com/pcresswell/tt.git
+cd tt
 make build
 ```
 
