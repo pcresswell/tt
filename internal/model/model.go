@@ -85,11 +85,6 @@ func (t TeamType) IsOctagon() bool {
 	return t == ComplicatedSubsystem
 }
 
-// HasSquareCorners returns true if this team type should have square corners
-func (t TeamType) HasSquareCorners() bool {
-	return false // All teams have rounded corners
-}
-
 // InteractionMode represents how teams interact
 type InteractionMode int
 

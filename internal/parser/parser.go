@@ -25,13 +25,6 @@ func (e ParseError) Error() string {
 	return fmt.Sprintf("line %d, column %d: %s", e.Line, e.Column, e.Message)
 }
 
-// New creates a new parser from input string
-func New(input string) *Parser {
-	return &Parser{
-		diagram: &model.Diagram{},
-	}
-}
-
 // Parse parses the input and returns a Diagram
 func Parse(input string) (*model.Diagram, []ParseError) {
 	lexer := NewLexer(input)

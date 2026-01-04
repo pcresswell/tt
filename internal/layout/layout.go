@@ -9,16 +9,16 @@ import (
 
 // Configuration constants
 const (
-	TeamWidth              = 150.0
-	TeamHeight             = 60.0
-	StreamAlignedWidth     = 200.0 // Stream-aligned teams are wider
-	StreamAlignedHeight    = 60.0
-	VerticalTeamWidth      = 90.0
-	VerticalTeamHeight     = 80.0
-	HorizontalGap          = 30.0  // Reduced for more compact layout
-	VerticalGap            = 25.0  // Reduced for more compact layout
-	Padding                = 30.0  // Reduced for more compact layout
-	RowGap                 = 10.0  // Reduced for more compact layout
+	TeamWidth           = 150.0
+	TeamHeight          = 60.0
+	StreamAlignedWidth  = 200.0 // Stream-aligned teams are wider
+	StreamAlignedHeight = 60.0
+	VerticalTeamWidth   = 90.0
+	VerticalTeamHeight  = 80.0
+	HorizontalGap       = 30.0 // Reduced for more compact layout
+	VerticalGap         = 25.0 // Reduced for more compact layout
+	Padding             = 30.0 // Reduced for more compact layout
+	RowGap              = 10.0 // Reduced for more compact layout
 )
 
 // Position represents a 2D position
@@ -753,7 +753,6 @@ func groupTeamsByType(teams []model.Team) map[model.TeamType][]model.Team {
 	return result
 }
 
-
 // calculateSpreadConnectionPointsWithAvoidance calculates connection points that avoid intermediate teams
 func calculateSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx, sourceTotal, targetIdx, targetTotal int, allTeams []TeamLayout) (Position, Position) {
 	// For x-as-a-service, we want vertical U-shapes
@@ -1030,8 +1029,8 @@ func positionEnablingTeamsForOverlap(layout *DiagramLayout, interactions []model
 		overlapAmount := 40.0 // How much the teams overlap horizontally
 
 		// Swap dimensions to make the enabling team thin and tall
-		verticalWidth := fromTeam.Height   // Use original height as new width (thin)
-		verticalHeight := fromTeam.Width   // Use original width as new height (tall)
+		verticalWidth := fromTeam.Height // Use original height as new width (thin)
+		verticalHeight := fromTeam.Width // Use original width as new height (tall)
 
 		// Get the original (unextended) width for positioning
 		// Stream teams may have been extended for connection routing, but enabling teams

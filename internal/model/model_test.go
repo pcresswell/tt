@@ -155,3 +155,120 @@ func TestColorValues(t *testing.T) {
 		t.Errorf("Platform color mismatch: got %v", platformColor)
 	}
 }
+
+func TestIsVertical(t *testing.T) {
+	types := []TeamType{StreamAligned, Platform, Enabling, ComplicatedSubsystem}
+	for _, tt := range types {
+		if tt.IsVertical() {
+			t.Errorf("TeamType(%d).IsVertical() = true, want false", tt)
+		}
+	}
+}
+
+func TestIsOctagon(t *testing.T) {
+	tests := []struct {
+		teamType TeamType
+		expected bool
+	}{
+		{StreamAligned, false},
+		{Platform, false},
+		{Enabling, false},
+		{ComplicatedSubsystem, true},
+	}
+
+	for _, tt := range tests {
+		if got := tt.teamType.IsOctagon(); got != tt.expected {
+			t.Errorf("TeamType(%d).IsOctagon() = %v, want %v", tt.teamType, got, tt.expected)
+		}
+	}
+}
+
+func TestTeamTypeStringDefault(t *testing.T) {
+	// Test that an invalid TeamType returns "unknown"
+	invalid := TeamType(99)
+	if got := invalid.String(); got != "unknown" {
+		t.Errorf("TeamType(99).String() = %q, want %q", got, "unknown")
+	}
+}
+
+func TestTeamTypeColorDefault(t *testing.T) {
+	// Test that an invalid TeamType returns the default gray color
+	invalid := TeamType(99)
+	c := invalid.Color()
+	// Default should be gray #EBEBEF
+	expected := color.RGBA{R: 0xEB, G: 0xEB, B: 0xEF, A: 255}
+	if c != expected {
+		t.Errorf("TeamType(99).Color() = %v, want %v", c, expected)
+	}
+}
+
+func TestTeamTypeBorderColorDefault(t *testing.T) {
+	// Test that an invalid TeamType returns the default gray border
+	invalid := TeamType(99)
+	c := invalid.BorderColor()
+	// Default should be #9B99AF
+	expected := color.RGBA{R: 0x9B, G: 0x99, B: 0xAF, A: 255}
+	if c != expected {
+		t.Errorf("TeamType(99).BorderColor() = %v, want %v", c, expected)
+	}
+}
+
+func TestInteractionModeStringDefault(t *testing.T) {
+	// Test that an invalid InteractionMode returns "unknown"
+	invalid := InteractionMode(99)
+	if got := invalid.String(); got != "unknown" {
+		t.Errorf("InteractionMode(99).String() = %q, want %q", got, "unknown")
+	}
+}
+
+func TestInteractionModeShapeColor(t *testing.T) {
+	tests := []struct {
+		mode     InteractionMode
+		expected color.RGBA
+	}{
+		{Collaboration, color.RGBA{R: 0xD0, G: 0xC0, B: 0xF0, A: 255}},
+		{XAsAService, color.RGBA{R: 0xE0, G: 0xE0, B: 0xE0, A: 255}},
+		{Facilitating, color.RGBA{R: 0xC0, G: 0xE8, B: 0xC0, A: 255}},
+	}
+
+	for _, tt := range tests {
+		if got := tt.mode.ShapeColor(); got != tt.expected {
+			t.Errorf("InteractionMode(%d).ShapeColor() = %v, want %v", tt.mode, got, tt.expected)
+		}
+	}
+}
+
+func TestInteractionModeShapeColorDefault(t *testing.T) {
+	invalid := InteractionMode(99)
+	c := invalid.ShapeColor()
+	expected := color.RGBA{R: 0xD0, G: 0xD0, B: 0xD0, A: 255}
+	if c != expected {
+		t.Errorf("InteractionMode(99).ShapeColor() = %v, want %v", c, expected)
+	}
+}
+
+func TestInteractionModeShapeBorderColor(t *testing.T) {
+	tests := []struct {
+		mode     InteractionMode
+		expected color.RGBA
+	}{
+		{Collaboration, color.RGBA{R: 0x7B, G: 0x68, B: 0xEE, A: 255}},
+		{XAsAService, color.RGBA{R: 0x70, G: 0x70, B: 0x70, A: 255}},
+		{Facilitating, color.RGBA{R: 0x4C, G: 0x8C, B: 0x4C, A: 255}},
+	}
+
+	for _, tt := range tests {
+		if got := tt.mode.ShapeBorderColor(); got != tt.expected {
+			t.Errorf("InteractionMode(%d).ShapeBorderColor() = %v, want %v", tt.mode, got, tt.expected)
+		}
+	}
+}
+
+func TestInteractionModeShapeBorderColorDefault(t *testing.T) {
+	invalid := InteractionMode(99)
+	c := invalid.ShapeBorderColor()
+	expected := color.RGBA{R: 0x70, G: 0x70, B: 0x70, A: 255}
+	if c != expected {
+		t.Errorf("InteractionMode(99).ShapeBorderColor() = %v, want %v", c, expected)
+	}
+}

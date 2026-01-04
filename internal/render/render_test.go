@@ -364,8 +364,8 @@ func TestRenderVerticalEnablingTeamOverlap(t *testing.T) {
 			{
 				Team:     model.Team{Name: "Enablers", Type: model.Enabling},
 				Position: layout.Position{X: 210, Y: 20}, // Overlaps on right, extends above
-				Width:    60,                              // Thin
-				Height:   90,                              // Tall
+				Width:    60,                             // Thin
+				Height:   90,                             // Tall
 			},
 		},
 		Connections: []layout.ConnectionLayout{
@@ -405,8 +405,8 @@ func TestRenderElbowShapeOverlap(t *testing.T) {
 			{
 				Team:     model.Team{Name: "Enablers", Type: model.Enabling},
 				Position: layout.Position{X: 210, Y: 20}, // Bottom-right elbow
-				Width:    60,                              // Thin
-				Height:   90,                              // Tall, bottom aligns with target bottom
+				Width:    60,                             // Thin
+				Height:   90,                             // Tall, bottom aligns with target bottom
 			},
 		},
 		Connections: []layout.ConnectionLayout{

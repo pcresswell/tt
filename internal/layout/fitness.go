@@ -6,49 +6,67 @@ import (
 	"topo/internal/model"
 )
 
+// filterTeamsByType returns all teams of the specified type from the layout
+func filterTeamsByType(layout *DiagramLayout, teamType model.TeamType) []TeamLayout {
+	var result []TeamLayout
+	for _, team := range layout.Teams {
+		if team.Team.Type == teamType {
+			result = append(result, team)
+		}
+	}
+	return result
+}
+
+// distance calculates the Euclidean distance between two points
+func distance(x1, y1, x2, y2 float64) float64 {
+	dx := x2 - x1
+	dy := y2 - y1
+	return math.Sqrt(dx*dx + dy*dy)
+}
+
 // FitnessScore represents the quality of a layout
 // Higher scores are better
 type FitnessScore struct {
-	Total                    float64
-	StreamAlignedStacking    float64 // Stream-aligned teams should stack vertically (same X)
-	XaasConnectorLength      float64 // Shorter x-as-a-service connectors are better
-	PlatformBelowStream      float64 // Platform teams should be below all stream-aligned teams
-	EnablingAwayFromXaas     float64 // Enabling teams should be far from x-as-a-service connectors
-	NoTeamOverlap            float64 // Penalty for overlapping teams (except intended overlaps)
-	NoConnectorTeamOverlap   float64 // Penalty for connectors passing through teams
-	CompactSquareShape       float64 // Layouts should be square-like and well-filled (not jagged)
-	SmallImageSize           float64 // Smaller, more compressed images are better
-	XaasNoTeamOverlap        float64 // X-as-a-service U-shapes must never overlap teams
-	StreamAlignedCentered    float64 // Stream-aligned teams should be near center, others at periphery
+	Total                  float64
+	StreamAlignedStacking  float64 // Stream-aligned teams should stack vertically (same X)
+	XaasConnectorLength    float64 // Shorter x-as-a-service connectors are better
+	PlatformBelowStream    float64 // Platform teams should be below all stream-aligned teams
+	EnablingAwayFromXaas   float64 // Enabling teams should be far from x-as-a-service connectors
+	NoTeamOverlap          float64 // Penalty for overlapping teams (except intended overlaps)
+	NoConnectorTeamOverlap float64 // Penalty for connectors passing through teams
+	CompactSquareShape     float64 // Layouts should be square-like and well-filled (not jagged)
+	SmallImageSize         float64 // Smaller, more compressed images are better
+	XaasNoTeamOverlap      float64 // X-as-a-service U-shapes must never overlap teams
+	StreamAlignedCentered  float64 // Stream-aligned teams should be near center, others at periphery
 }
 
 // FitnessWeights defines the importance of each fitness criterion
 type FitnessWeights struct {
-	StreamAlignedStacking    float64
-	XaasConnectorLength      float64
-	PlatformBelowStream      float64
-	EnablingAwayFromXaas     float64
-	NoTeamOverlap            float64
-	NoConnectorTeamOverlap   float64
-	CompactSquareShape       float64
-	SmallImageSize           float64
-	XaasNoTeamOverlap        float64
-	StreamAlignedCentered    float64
+	StreamAlignedStacking  float64
+	XaasConnectorLength    float64
+	PlatformBelowStream    float64
+	EnablingAwayFromXaas   float64
+	NoTeamOverlap          float64
+	NoConnectorTeamOverlap float64
+	CompactSquareShape     float64
+	SmallImageSize         float64
+	XaasNoTeamOverlap      float64
+	StreamAlignedCentered  float64
 }
 
 // DefaultWeights returns the default fitness weights
 func DefaultWeights() FitnessWeights {
 	return FitnessWeights{
-		StreamAlignedStacking:   50.0,  // Very important - stream-aligned should stack vertically
-		XaasConnectorLength:     30.0,  // Important - shorter x-as-a-service connectors
-		PlatformBelowStream:     50.0,  // Very important - platform below stream-aligned
-		EnablingAwayFromXaas:    20.0,  // Important - enabling teams away from connectors
-		NoTeamOverlap:           100.0, // Critical - heavily penalize unintended overlaps
-		NoConnectorTeamOverlap:  100.0, // Critical - heavily penalize connector-team overlaps
-		CompactSquareShape:      40.0,  // Important - prefer square-like filled compositions
-		SmallImageSize:          35.0,  // Important - prefer smaller, more compressed images
-		XaasNoTeamOverlap:       200.0, // Absolute - x-as-a-service U-shapes must NEVER overlap teams
-		StreamAlignedCentered:   45.0,  // Important - stream-aligned at center, others at periphery
+		StreamAlignedStacking:  50.0,  // Very important - stream-aligned should stack vertically
+		XaasConnectorLength:    30.0,  // Important - shorter x-as-a-service connectors
+		PlatformBelowStream:    50.0,  // Very important - platform below stream-aligned
+		EnablingAwayFromXaas:   20.0,  // Important - enabling teams away from connectors
+		NoTeamOverlap:          100.0, // Critical - heavily penalize unintended overlaps
+		NoConnectorTeamOverlap: 100.0, // Critical - heavily penalize connector-team overlaps
+		CompactSquareShape:     40.0,  // Important - prefer square-like filled compositions
+		SmallImageSize:         35.0,  // Important - prefer smaller, more compressed images
+		XaasNoTeamOverlap:      200.0, // Absolute - x-as-a-service U-shapes must NEVER overlap teams
+		StreamAlignedCentered:  45.0,  // Important - stream-aligned at center, others at periphery
 	}
 }
 
@@ -86,12 +104,7 @@ func EvaluateFitness(layout *DiagramLayout, diagram *model.Diagram, weights Fitn
 // evaluateStreamAlignedStacking returns a score based on how well stream-aligned teams are stacked vertically
 // Returns 1.0 when all stream-aligned teams have the same X position, decreases with X variance
 func evaluateStreamAlignedStacking(layout *DiagramLayout) float64 {
-	var streamTeams []TeamLayout
-	for _, team := range layout.Teams {
-		if team.Team.Type == model.StreamAligned {
-			streamTeams = append(streamTeams, team)
-		}
-	}
+	streamTeams := filterTeamsByType(layout, model.StreamAligned)
 
 	if len(streamTeams) <= 1 {
 		return 1.0 // Perfect score if 0 or 1 stream-aligned team
@@ -129,9 +142,7 @@ func evaluateXaasConnectorLength(layout *DiagramLayout) float64 {
 			continue
 		}
 		xaasCount++
-		dx := conn.To.X - conn.From.X
-		dy := conn.To.Y - conn.From.Y
-		totalLength += math.Sqrt(dx*dx + dy*dy)
+		totalLength += distance(conn.From.X, conn.From.Y, conn.To.X, conn.To.Y)
 	}
 
 	if xaasCount == 0 {
@@ -190,13 +201,7 @@ func evaluatePlatformBelowStream(layout *DiagramLayout) float64 {
 // evaluateEnablingAwayFromXaas returns a score based on distance of enabling teams from x-as-a-service connectors
 // Returns higher scores when enabling teams are further from connectors
 func evaluateEnablingAwayFromXaas(layout *DiagramLayout) float64 {
-	// Find all enabling teams
-	var enablingTeams []TeamLayout
-	for _, team := range layout.Teams {
-		if team.Team.Type == model.Enabling {
-			enablingTeams = append(enablingTeams, team)
-		}
-	}
+	enablingTeams := filterTeamsByType(layout, model.Enabling)
 
 	if len(enablingTeams) == 0 {
 		return 1.0 // No enabling teams, perfect score
@@ -458,9 +463,7 @@ func onSegment(x1, y1, x2, y2, x3, y3 float64) bool {
 func evaluateConnectorLength(layout *DiagramLayout) float64 {
 	totalLength := 0.0
 	for _, conn := range layout.Connections {
-		dx := conn.To.X - conn.From.X
-		dy := conn.To.Y - conn.From.Y
-		totalLength += math.Sqrt(dx*dx + dy*dy)
+		totalLength += distance(conn.From.X, conn.From.Y, conn.To.X, conn.To.Y)
 	}
 
 	if totalLength == 0 {
@@ -592,8 +595,8 @@ func evaluateCompactSquareShape(layout *DiagramLayout) float64 {
 // Returns 1.0 when no overlaps, 0.0 when any overlap exists (hard constraint)
 func evaluateXaasNoTeamOverlap(layout *DiagramLayout) float64 {
 	// Parameters matching render.go
-	uWidth := 30.0 * 0.30  // interactionSize * 0.30 from render.go
-	lineWidth := 18.0      // Line thickness
+	uWidth := 30.0 * 0.30 // interactionSize * 0.30 from render.go
+	lineWidth := 18.0     // Line thickness
 	gap := 10.0
 
 	for _, conn := range layout.Connections {
@@ -604,7 +607,7 @@ func evaluateXaasNoTeamOverlap(layout *DiagramLayout) float64 {
 		// Calculate direction vector
 		dx := conn.To.X - conn.From.X
 		dy := conn.To.Y - conn.From.Y
-		length := math.Sqrt(dx*dx + dy*dy)
+		length := distance(conn.From.X, conn.From.Y, conn.To.X, conn.To.Y)
 
 		if length == 0 {
 			continue
@@ -720,9 +723,7 @@ func evaluateStreamAlignedCentered(layout *DiagramLayout) float64 {
 		// Calculate distance from team center to layout center
 		teamCenterX := team.Position.X + team.Width/2
 		teamCenterY := team.Position.Y + team.Height/2
-		dx := teamCenterX - centerX
-		dy := teamCenterY - centerY
-		dist := math.Sqrt(dx*dx + dy*dy)
+		dist := distance(teamCenterX, teamCenterY, centerX, centerY)
 
 		// Normalize distance to 0-1 range
 		normalizedDist := dist / maxDist
@@ -831,7 +832,5 @@ func evaluateRelatedTeamProximity(layout *DiagramLayout, diagram *model.Diagram)
 func distanceBetweenTeams(a, b *TeamLayout) float64 {
 	centerA := a.Center()
 	centerB := b.Center()
-	dx := centerB.X - centerA.X
-	dy := centerB.Y - centerA.Y
-	return math.Sqrt(dx*dx + dy*dy)
+	return distance(centerA.X, centerA.Y, centerB.X, centerB.Y)
 }

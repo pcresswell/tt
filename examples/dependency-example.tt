@@ -1,0 +1,10 @@
+# Dependency Example
+# Shows dashed line dependencies between teams
+
+stream-aligned "Frontend"
+stream-aligned "Backend"
+
+platform "Database"
+
+"Frontend" --> "Backend" : api
+"Backend" --> "Database"

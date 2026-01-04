@@ -71,8 +71,6 @@ func (r *Renderer) drawTeam(team layout.TeamLayout) {
 	// Draw shape based on team type
 	if team.Team.Type.IsOctagon() {
 		r.drawOctagon(x, y, w, h, fillColor, borderColor)
-	} else if team.Team.Type.HasSquareCorners() {
-		r.drawSquareRect(x, y, w, h, fillColor, borderColor)
 	} else {
 		r.drawRoundedRectTeam(x, y, w, h, fillColor, borderColor)
 	}
@@ -120,7 +118,7 @@ func (r *Renderer) calculateLabelPosition(team layout.TeamLayout) (float64, floa
 		}
 
 		// Check if they overlap
-		if !teamsOverlapPtr(&team, other) {
+		if !teamsOverlap(&team, other) {
 			continue
 		}
 
@@ -178,7 +176,102 @@ func (r *Renderer) calculateLabelPosition(team layout.TeamLayout) (float64, floa
 	return labelX, labelY
 }
 
-func teamsOverlapPtr(a *layout.TeamLayout, b *layout.TeamLayout) bool {
+// overlapInfo holds information about the overlap between two teams
+type overlapInfo struct {
+	left, right, top, bottom float64 // intersection rectangle bounds
+	width, height            float64 // intersection dimensions
+	roundTL, roundTR         bool    // corner rounding flags
+	roundBR, roundBL         bool
+}
+
+// findEnablingTeamOverlap finds the enabling team in a connection and calculates overlap info
+// Returns nil if no enabling team is involved or teams don't overlap
+func (r *Renderer) findEnablingTeamOverlap(conn layout.ConnectionLayout) (*layout.TeamLayout, *layout.TeamLayout, *overlapInfo) {
+	// Find the teams involved in this connection
+	var fromTeam, toTeam *layout.TeamLayout
+	for i := range r.layout.Teams {
+		team := &r.layout.Teams[i]
+		if team.Team.Name == conn.FromTeam {
+			fromTeam = team
+		}
+		if team.Team.Name == conn.ToTeam {
+			toTeam = team
+		}
+	}
+
+	if fromTeam == nil || toTeam == nil {
+		return nil, nil, nil
+	}
+
+	// Identify enabling and target teams
+	var enablingTeam, targetTeam *layout.TeamLayout
+	if fromTeam.Team.Type == model.Enabling {
+		enablingTeam = fromTeam
+		targetTeam = toTeam
+	} else if toTeam.Team.Type == model.Enabling {
+		enablingTeam = toTeam
+		targetTeam = fromTeam
+	} else {
+		return nil, nil, nil
+	}
+
+	// Check if teams overlap
+	if !teamsOverlap(enablingTeam, targetTeam) {
+		return nil, nil, nil
+	}
+
+	// Calculate the intersection rectangle
+	info := &overlapInfo{
+		left:   math.Max(enablingTeam.Position.X, targetTeam.Position.X),
+		right:  math.Min(enablingTeam.Position.X+enablingTeam.Width, targetTeam.Position.X+targetTeam.Width),
+		top:    math.Max(enablingTeam.Position.Y, targetTeam.Position.Y),
+		bottom: math.Min(enablingTeam.Position.Y+enablingTeam.Height, targetTeam.Position.Y+targetTeam.Height),
+	}
+
+	// Check if there's actually an intersection
+	if info.left >= info.right || info.top >= info.bottom {
+		return nil, nil, nil
+	}
+
+	info.width = info.right - info.left
+	info.height = info.bottom - info.top
+
+	// Calculate corner rounding flags
+	enablingLeft := enablingTeam.Position.X
+	enablingRight := enablingTeam.Position.X + enablingTeam.Width
+	enablingTop := enablingTeam.Position.Y
+	enablingBottom := enablingTeam.Position.Y + enablingTeam.Height
+
+	targetLeft := targetTeam.Position.X
+	targetRight := targetTeam.Position.X + targetTeam.Width
+	targetTop := targetTeam.Position.Y
+	targetBottom := targetTeam.Position.Y + targetTeam.Height
+
+	// Round a corner if it's on the outer edge of either team
+	info.roundTL = (info.left == enablingLeft && info.top == enablingTop) ||
+		(info.left == targetLeft && info.top == targetTop)
+	info.roundTR = (info.right == enablingRight && info.top == enablingTop) ||
+		(info.right == targetRight && info.top == targetTop)
+	info.roundBR = (info.right == enablingRight && info.bottom == enablingBottom) ||
+		(info.right == targetRight && info.bottom == targetBottom)
+	info.roundBL = (info.left == enablingLeft && info.bottom == enablingBottom) ||
+		(info.left == targetLeft && info.bottom == targetBottom)
+
+	return enablingTeam, targetTeam, info
+}
+
+// drawOverlapBorder draws the border around an overlap region
+func (r *Renderer) drawOverlapBorder(info *overlapInfo) {
+	r.ctx.ResetClip()
+	borderColor := model.Enabling.BorderColor()
+	r.ctx.SetColor(borderColor)
+	r.ctx.SetLineWidth(borderWidth)
+	r.drawSelectiveRoundedRect(info.left, info.top, info.width, info.height, cornerRadius, info.roundTL, info.roundTR, info.roundBR, info.roundBL)
+	r.ctx.Stroke()
+}
+
+// teamsOverlap checks if two team rectangles overlap
+func teamsOverlap(a, b *layout.TeamLayout) bool {
 	aLeft := a.Position.X
 	aRight := a.Position.X + a.Width
 	aTop := a.Position.Y
@@ -202,19 +295,6 @@ func (r *Renderer) drawRoundedRectTeam(x, y, w, h float64, fill, border color.RG
 	r.ctx.SetColor(border)
 	r.ctx.SetLineWidth(borderWidth)
 	r.drawRoundedRect(x, y, w, h, cornerRadius)
-	r.ctx.Stroke()
-}
-
-func (r *Renderer) drawSquareRect(x, y, w, h float64, fill, border color.RGBA) {
-	// Fill
-	r.ctx.SetColor(fill)
-	r.ctx.DrawRectangle(x, y, w, h)
-	r.ctx.Fill()
-
-	// Border
-	r.ctx.SetColor(border)
-	r.ctx.SetLineWidth(borderWidth)
-	r.ctx.DrawRectangle(x, y, w, h)
 	r.ctx.Stroke()
 }
 
@@ -253,6 +333,12 @@ func (r *Renderer) drawOctagon(x, y, w, h float64, fill, border color.RGBA) {
 }
 
 func (r *Renderer) drawInteractionShape(conn layout.ConnectionLayout) {
+	// Dependencies are drawn differently - with dashed line and arrow
+	if conn.IsDashed {
+		r.drawDependencyIndicator(conn)
+		return
+	}
+
 	// Position shape at midpoint between teams (floating, no connecting lines per official style)
 	midX := (conn.From.X + conn.To.X) / 2
 	midY := (conn.From.Y + conn.To.Y) / 2
@@ -266,60 +352,7 @@ func (r *Renderer) drawInteractionShape(conn layout.ConnectionLayout) {
 	case model.Facilitating:
 		// Draw dots in the intersection area
 		r.drawFacilitatingDots(conn)
-	default:
-		// For dependencies, draw a dashed line with arrow
-		r.drawDependencyIndicator(conn)
 	}
-}
-
-func (r *Renderer) drawCollaborationOverlap(fromX, fromY, toX, toY float64) {
-	// Collaboration: Draw an overlapping region with crosshatch pattern
-	patternColor := model.Collaboration.ShapeBorderColor()
-	fillColor := model.Collaboration.ShapeColor()
-
-	// Calculate midpoint and direction
-	midX := (fromX + toX) / 2
-	midY := (fromY + toY) / 2
-
-	// Overlap region dimensions
-	overlapWidth := 35.0
-	overlapHeight := 25.0
-
-	// Draw the overlap region (light purple background)
-	r.ctx.SetColor(fillColor)
-	r.ctx.DrawRoundedRectangle(midX-overlapWidth/2, midY-overlapHeight/2, overlapWidth, overlapHeight, 4)
-	r.ctx.Fill()
-
-	// Draw crosshatch pattern
-	r.ctx.SetColor(patternColor)
-	r.ctx.SetLineWidth(1.5)
-	spacing := 6.0
-
-	// Clip to the overlap region
-	r.ctx.DrawRoundedRectangle(midX-overlapWidth/2, midY-overlapHeight/2, overlapWidth, overlapHeight, 4)
-	r.ctx.Clip()
-
-	// Draw diagonal lines (one direction)
-	for offset := -overlapWidth - overlapHeight; offset <= overlapWidth+overlapHeight; offset += spacing {
-		x1 := midX - overlapWidth/2 + offset
-		y1 := midY - overlapHeight/2
-		x2 := midX - overlapWidth/2 + offset - overlapHeight
-		y2 := midY + overlapHeight/2
-		r.ctx.DrawLine(x1, y1, x2, y2)
-	}
-	r.ctx.Stroke()
-
-	// Draw diagonal lines (other direction)
-	for offset := -overlapWidth - overlapHeight; offset <= overlapWidth+overlapHeight; offset += spacing {
-		x1 := midX - overlapWidth/2 + offset
-		y1 := midY - overlapHeight/2
-		x2 := midX - overlapWidth/2 + offset + overlapHeight
-		y2 := midY + overlapHeight/2
-		r.ctx.DrawLine(x1, y1, x2, y2)
-	}
-	r.ctx.Stroke()
-
-	r.ctx.ResetClip()
 }
 
 func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float64) {
@@ -331,9 +364,9 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	lineWidth := 18.0
 	r.ctx.SetLineWidth(lineWidth)
 
-	uWidth := size * 0.30  // Width of U opening (wider)
-	gap := 10.0            // Gap between the two U's
-	cornerRadius := 6.0    // Rounded corner radius
+	uWidth := size * 0.30 // Width of U opening (wider)
+	gap := 10.0           // Gap between the two U's
+	cornerRadius := 6.0   // Rounded corner radius
 
 	// Calculate direction vector (from -> to)
 	dx := toX - fromX
@@ -421,98 +454,28 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 }
 
 func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
-	// Find the teams involved in this connection
-	var fromTeam, toTeam *layout.TeamLayout
-	for i := range r.layout.Teams {
-		team := &r.layout.Teams[i]
-		if team.Team.Name == conn.FromTeam {
-			fromTeam = team
-		}
-		if team.Team.Name == conn.ToTeam {
-			toTeam = team
-		}
-	}
-
-	if fromTeam == nil || toTeam == nil {
+	_, _, info := r.findEnablingTeamOverlap(conn)
+	if info == nil {
 		return
 	}
 
-	// Only draw dots if an enabling team is involved
-	var enablingTeam, targetTeam *layout.TeamLayout
-	if fromTeam.Team.Type == model.Enabling {
-		enablingTeam = fromTeam
-		targetTeam = toTeam
-	} else if toTeam.Team.Type == model.Enabling {
-		enablingTeam = toTeam
-		targetTeam = fromTeam
-	} else {
-		// No enabling team involved, nothing to draw
-		return
-	}
-
-	// Check if teams overlap
-	if !teamsOverlap(enablingTeam, targetTeam) {
-		return
-	}
-
-	// Calculate the intersection rectangle
-	intersectLeft := math.Max(enablingTeam.Position.X, targetTeam.Position.X)
-	intersectRight := math.Min(enablingTeam.Position.X+enablingTeam.Width, targetTeam.Position.X+targetTeam.Width)
-	intersectTop := math.Max(enablingTeam.Position.Y, targetTeam.Position.Y)
-	intersectBottom := math.Min(enablingTeam.Position.Y+enablingTeam.Height, targetTeam.Position.Y+targetTeam.Height)
-
-	// Check if there's actually an intersection
-	if intersectLeft >= intersectRight || intersectTop >= intersectBottom {
-		return
-	}
-
-	// Clear any active clips from previous drawing operations
-	r.ctx.ResetClip()
-
-	// Determine which corners should be rounded
-	// Round if on outer edge of enabling team OR on outer edge of target team
-	enablingLeft := enablingTeam.Position.X
-	enablingRight := enablingTeam.Position.X + enablingTeam.Width
-	enablingTop := enablingTeam.Position.Y
-	enablingBottom := enablingTeam.Position.Y + enablingTeam.Height
-
-	targetLeft := targetTeam.Position.X
-	targetRight := targetTeam.Position.X + targetTeam.Width
-	targetTop := targetTeam.Position.Y
-	targetBottom := targetTeam.Position.Y + targetTeam.Height
-
-	// Round a corner if it's on the outer edge of either team
-	roundTL := (intersectLeft == enablingLeft && intersectTop == enablingTop) ||
-		(intersectLeft == targetLeft && intersectTop == targetTop)
-	roundTR := (intersectRight == enablingRight && intersectTop == enablingTop) ||
-		(intersectRight == targetRight && intersectTop == targetTop)
-	roundBR := (intersectRight == enablingRight && intersectBottom == enablingBottom) ||
-		(intersectRight == targetRight && intersectBottom == targetBottom)
-	roundBL := (intersectLeft == enablingLeft && intersectBottom == enablingBottom) ||
-		(intersectLeft == targetLeft && intersectBottom == targetBottom)
-
-	// Draw border around the intersection area with selective rounding
-	borderColor := model.Enabling.BorderColor()
-	r.ctx.SetColor(borderColor)
-	r.ctx.SetLineWidth(borderWidth)
-	width := intersectRight - intersectLeft
-	height := intersectBottom - intersectTop
-	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
-	r.ctx.Stroke()
+	// Draw border around the intersection area
+	r.drawOverlapBorder(info)
 
 	// Draw dots in the intersection area (clip to selective rounded rect)
 	r.ctx.Push()
-	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
+	r.drawSelectiveRoundedRect(info.left, info.top, info.width, info.height, cornerRadius, info.roundTL, info.roundTR, info.roundBR, info.roundBL)
 	r.ctx.Clip()
 
+	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
 	dotRadius := 2.0
 	dotSpacing := 8.0
 	paddingY := 5.0
 	paddingX := 3.0
 
-	for y := intersectTop + paddingY; y < intersectBottom-paddingY; y += dotSpacing {
-		for x := intersectLeft + paddingX; x <= intersectRight-paddingX; x += dotSpacing {
+	for y := info.top + paddingY; y < info.bottom-paddingY; y += dotSpacing {
+		for x := info.left + paddingX; x <= info.right-paddingX; x += dotSpacing {
 			r.ctx.DrawCircle(x, y, dotRadius)
 			r.ctx.Fill()
 		}
@@ -521,85 +484,16 @@ func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
 }
 
 func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
-	// Find the teams involved in this connection
-	var fromTeam, toTeam *layout.TeamLayout
-	for i := range r.layout.Teams {
-		team := &r.layout.Teams[i]
-		if team.Team.Name == conn.FromTeam {
-			fromTeam = team
-		}
-		if team.Team.Name == conn.ToTeam {
-			toTeam = team
-		}
-	}
-
-	if fromTeam == nil || toTeam == nil {
+	_, _, info := r.findEnablingTeamOverlap(conn)
+	if info == nil {
 		return
 	}
 
-	// Only draw hatches if an enabling team is involved
-	var enablingTeam, targetTeam *layout.TeamLayout
-	if fromTeam.Team.Type == model.Enabling {
-		enablingTeam = fromTeam
-		targetTeam = toTeam
-	} else if toTeam.Team.Type == model.Enabling {
-		enablingTeam = toTeam
-		targetTeam = fromTeam
-	} else {
-		// No enabling team involved, nothing to draw
-		return
-	}
-
-	// Check if teams overlap
-	if !teamsOverlap(enablingTeam, targetTeam) {
-		return
-	}
-
-	// Calculate the intersection rectangle
-	intersectLeft := math.Max(enablingTeam.Position.X, targetTeam.Position.X)
-	intersectRight := math.Min(enablingTeam.Position.X+enablingTeam.Width, targetTeam.Position.X+targetTeam.Width)
-	intersectTop := math.Max(enablingTeam.Position.Y, targetTeam.Position.Y)
-	intersectBottom := math.Min(enablingTeam.Position.Y+enablingTeam.Height, targetTeam.Position.Y+targetTeam.Height)
-
-	// Check if there's actually an intersection
-	if intersectLeft >= intersectRight || intersectTop >= intersectBottom {
-		return
-	}
-	// Clear any active clips from previous drawing operations
-	r.ctx.ResetClip()
-
-	// Determine which corners should be rounded
-	// Round if on outer edge of enabling team OR on outer edge of target team
-	enablingLeft := enablingTeam.Position.X
-	enablingRight := enablingTeam.Position.X + enablingTeam.Width
-	enablingTop := enablingTeam.Position.Y
-	enablingBottom := enablingTeam.Position.Y + enablingTeam.Height
-
-	targetLeft := targetTeam.Position.X
-	targetRight := targetTeam.Position.X + targetTeam.Width
-	targetTop := targetTeam.Position.Y
-	targetBottom := targetTeam.Position.Y + targetTeam.Height
-
-	// Round a corner if it's on the outer edge of either team
-	roundTL := (intersectLeft == enablingLeft && intersectTop == enablingTop) ||
-		(intersectLeft == targetLeft && intersectTop == targetTop)
-	roundTR := (intersectRight == enablingRight && intersectTop == enablingTop) ||
-		(intersectRight == targetRight && intersectTop == targetTop)
-	roundBR := (intersectRight == enablingRight && intersectBottom == enablingBottom) ||
-		(intersectRight == targetRight && intersectBottom == targetBottom)
-	roundBL := (intersectLeft == enablingLeft && intersectBottom == enablingBottom) ||
-		(intersectLeft == targetLeft && intersectBottom == targetBottom)
-
-	// Draw border around the intersection area with selective rounding
-	borderColor := model.Enabling.BorderColor()
-	r.ctx.SetColor(borderColor)
-	r.ctx.SetLineWidth(borderWidth)
-	width := intersectRight - intersectLeft
-	height := intersectBottom - intersectTop
-	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
-	r.ctx.Stroke()
+	// Draw border around the intersection area
+	r.drawOverlapBorder(info)
 
 	// Draw cross-hatches (diagonal lines in both directions) in the intersection area
+	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
 	r.ctx.SetLineWidth(4.0)
 
@@ -607,118 +501,28 @@ func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
 
 	// Clip to the intersection area with selective rounding
 	r.ctx.Push()
-	r.drawSelectiveRoundedRect(intersectLeft, intersectTop, width, height, cornerRadius, roundTL, roundTR, roundBR, roundBL)
+	r.drawSelectiveRoundedRect(info.left, info.top, info.width, info.height, cornerRadius, info.roundTL, info.roundTR, info.roundBR, info.roundBL)
 	r.ctx.Clip()
 
 	// Draw diagonal lines from top-left to bottom-right
-	for offset := -height; offset <= width; offset += hatchSpacing {
-		x1 := intersectLeft + offset
-		y1 := intersectTop
-		x2 := intersectLeft + offset + height
-		y2 := intersectBottom
+	for offset := -info.height; offset <= info.width; offset += hatchSpacing {
+		x1 := info.left + offset
+		y1 := info.top
+		x2 := info.left + offset + info.height
+		y2 := info.bottom
 		r.ctx.DrawLine(x1, y1, x2, y2)
 	}
 
 	// Draw diagonal lines from top-right to bottom-left (cross pattern)
-	for offset := -height; offset <= width; offset += hatchSpacing {
-		x1 := intersectLeft + offset + height
-		y1 := intersectTop
-		x2 := intersectLeft + offset
-		y2 := intersectBottom
+	for offset := -info.height; offset <= info.width; offset += hatchSpacing {
+		x1 := info.left + offset + info.height
+		y1 := info.top
+		x2 := info.left + offset
+		y2 := info.bottom
 		r.ctx.DrawLine(x1, y1, x2, y2)
 	}
 	r.ctx.Stroke()
 	r.ctx.Pop()
-}
-
-func teamsOverlap(a, b *layout.TeamLayout) bool {
-	// Check if two team rectangles overlap
-	aLeft := a.Position.X
-	aRight := a.Position.X + a.Width
-	aTop := a.Position.Y
-	aBottom := a.Position.Y + a.Height
-
-	bLeft := b.Position.X
-	bRight := b.Position.X + b.Width
-	bTop := b.Position.Y
-	bBottom := b.Position.Y + b.Height
-
-	return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop
-}
-
-func (r *Renderer) drawFacilitatingOverlap(fromX, fromY, toX, toY float64) {
-	// Facilitating: Draw a purple overlap region that extends from enabling team into target team
-	// The overlap touches both teams showing the facilitating relationship
-
-	enablingColor := model.Enabling.Color()
-	patternColor := model.Enabling.BorderColor()
-
-	// Calculate direction
-	dx := toX - fromX
-	dy := toY - fromY
-	length := math.Sqrt(dx*dx + dy*dy)
-	ux := dx / length
-	uy := dy / length
-	px := -uy
-	py := ux
-
-	// Draw the overlap region as a shape that connects both teams
-	// It should extend from the enabling team into the target team
-	overlapWidth := 30.0  // perpendicular width
-	startInset := 5.0     // how far from the from point to start
-	endInset := 5.0       // how far from the to point to end
-
-	// Four corners of the overlap shape
-	x1 := fromX + ux*startInset + px*overlapWidth/2
-	y1 := fromY + uy*startInset + py*overlapWidth/2
-	x2 := fromX + ux*startInset - px*overlapWidth/2
-	y2 := fromY + uy*startInset - py*overlapWidth/2
-	x3 := toX - ux*endInset - px*overlapWidth/2
-	y3 := toY - uy*endInset - py*overlapWidth/2
-	x4 := toX - ux*endInset + px*overlapWidth/2
-	y4 := toY - uy*endInset + py*overlapWidth/2
-
-	// Draw the overlap region with enabling team color
-	r.ctx.SetColor(enablingColor)
-	r.ctx.MoveTo(x1, y1)
-	r.ctx.LineTo(x2, y2)
-	r.ctx.LineTo(x3, y3)
-	r.ctx.LineTo(x4, y4)
-	r.ctx.ClosePath()
-	r.ctx.Fill()
-
-	// Draw crosshatch pattern in purple
-	r.ctx.SetColor(patternColor)
-	r.ctx.SetLineWidth(1.5)
-	spacing := 5.0
-
-	// Clip to the overlap region
-	r.ctx.MoveTo(x1, y1)
-	r.ctx.LineTo(x2, y2)
-	r.ctx.LineTo(x3, y3)
-	r.ctx.LineTo(x4, y4)
-	r.ctx.ClosePath()
-	r.ctx.Clip()
-
-	// Draw diagonal crosshatch lines
-	minX := math.Min(math.Min(x1, x2), math.Min(x3, x4)) - 20
-	maxX := math.Max(math.Max(x1, x2), math.Max(x3, x4)) + 20
-	minY := math.Min(math.Min(y1, y2), math.Min(y3, y4)) - 20
-	maxY := math.Max(math.Max(y1, y2), math.Max(y3, y4)) + 20
-
-	// Diagonal lines one direction
-	for offset := minX - maxY; offset <= maxX+maxY; offset += spacing {
-		r.ctx.DrawLine(offset, minY, offset-(maxY-minY), maxY)
-	}
-	r.ctx.Stroke()
-
-	// Diagonal lines other direction
-	for offset := minX - maxY; offset <= maxX+maxY; offset += spacing {
-		r.ctx.DrawLine(offset, minY, offset+(maxY-minY), maxY)
-	}
-	r.ctx.Stroke()
-
-	r.ctx.ResetClip()
 }
 
 func (r *Renderer) drawDependencyIndicator(conn layout.ConnectionLayout) {

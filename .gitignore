@@ -1,0 +1,27 @@
+# Compiled binaries
+bin/
+topo
+*.exe
+
+# Test coverage
+coverage.out
+coverage.html
+
+# macOS
+.DS_Store
+
+# IDE/Editor
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Claude Code
+.claude/
+
+# Local tool directories
+crew/
+mayor/
+polecats/
+refinery/
+witness/

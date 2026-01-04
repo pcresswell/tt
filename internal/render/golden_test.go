@@ -17,10 +17,12 @@ import (
 // This ensures the layout and rendering engine produces consistent, pixel-perfect output.
 //
 // To update golden images after intentional changes:
-//   go test ./internal/render/... -args -update-golden
+//
+//	go test ./internal/render/... -args -update-golden
 //
 // Or set UPDATE_GOLDEN=1 environment variable:
-//   UPDATE_GOLDEN=1 go test ./internal/render/...
+//
+//	UPDATE_GOLDEN=1 go test ./internal/render/...
 var updateGolden = flag.Bool("update-golden", false, "update golden images")
 
 func shouldUpdateGolden() bool {
@@ -123,9 +125,9 @@ func compareImages(generated, golden image.Image) error {
 	// Check dimensions
 	if genBounds.Dx() != goldBounds.Dx() || genBounds.Dy() != goldBounds.Dy() {
 		return &imageDiffError{
-			message: "dimension mismatch",
-			genWidth:  genBounds.Dx(),
-			genHeight: genBounds.Dy(),
+			message:    "dimension mismatch",
+			genWidth:   genBounds.Dx(),
+			genHeight:  genBounds.Dy(),
 			goldWidth:  goldBounds.Dx(),
 			goldHeight: goldBounds.Dy(),
 		}
@@ -152,11 +154,11 @@ func compareImages(generated, golden image.Image) error {
 	if diffCount > 0 {
 		totalPixels := genBounds.Dx() * genBounds.Dy()
 		return &imageDiffError{
-			message:    "pixel mismatch",
-			diffCount:  diffCount,
+			message:     "pixel mismatch",
+			diffCount:   diffCount,
 			totalPixels: totalPixels,
-			firstDiffX: firstDiffX,
-			firstDiffY: firstDiffY,
+			firstDiffX:  firstDiffX,
+			firstDiffY:  firstDiffY,
 		}
 	}
 
