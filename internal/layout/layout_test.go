@@ -347,3 +347,166 @@ func TestNonEnablingTeamsDoNotOverlapForCollaboration(t *testing.T) {
 		t.Error("non-enabling teams should not overlap for collaboration")
 	}
 }
+
+func TestMultipleXAsAServiceConnections(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+			{Name: "Subsystem", Type: model.ComplicatedSubsystem},
+		},
+		Interactions: []model.Interaction{
+			{From: "Team A", To: "Platform", Mode: model.XAsAService},
+			{From: "Team B", To: "Subsystem", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 2 {
+		t.Fatalf("expected 2 connections, got %d", len(result.Connections))
+	}
+
+	// Verify both connections have correct team names
+	for _, conn := range result.Connections {
+		if conn.Mode != model.XAsAService {
+			t.Errorf("expected XAsAService mode, got %v", conn.Mode)
+		}
+		if conn.FromTeam == "" || conn.ToTeam == "" {
+			t.Error("expected FromTeam and ToTeam to be set")
+		}
+	}
+}
+
+func TestMixedInteractionModes(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "Team A", Type: model.StreamAligned},
+			{Name: "Team B", Type: model.StreamAligned},
+			{Name: "Platform", Type: model.Platform},
+			{Name: "Enablers", Type: model.Enabling},
+		},
+		Interactions: []model.Interaction{
+			{From: "Team A", To: "Platform", Mode: model.XAsAService},
+			{From: "Team A", To: "Team B", Mode: model.Collaboration},
+			{From: "Enablers", To: "Team B", Mode: model.Facilitating},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 3 {
+		t.Fatalf("expected 3 connections, got %d", len(result.Connections))
+	}
+
+	// Verify each connection has the right mode
+	modeCount := make(map[model.InteractionMode]int)
+	for _, conn := range result.Connections {
+		modeCount[conn.Mode]++
+	}
+
+	if modeCount[model.XAsAService] != 1 {
+		t.Errorf("expected 1 XAsAService, got %d", modeCount[model.XAsAService])
+	}
+	if modeCount[model.Collaboration] != 1 {
+		t.Errorf("expected 1 Collaboration, got %d", modeCount[model.Collaboration])
+	}
+	if modeCount[model.Facilitating] != 1 {
+		t.Errorf("expected 1 Facilitating, got %d", modeCount[model.Facilitating])
+	}
+
+	// Verify enabling team overlaps with target
+	var enablers, teamB *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "Enablers" {
+			enablers = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "Team B" {
+			teamB = &result.Teams[i]
+		}
+	}
+
+	if enablers != nil && teamB != nil && !overlaps(*enablers, *teamB) {
+		t.Error("expected Enablers to overlap with Team B")
+	}
+}
+
+func TestConnectionPointsAreOnTeamEdges(t *testing.T) {
+	diagram := &model.Diagram{
+		Teams: []model.Team{
+			{Name: "A", Type: model.StreamAligned},
+			{Name: "B", Type: model.Platform},
+		},
+		Interactions: []model.Interaction{
+			{From: "A", To: "B", Mode: model.XAsAService},
+		},
+	}
+	result := Layout(diagram)
+
+	if len(result.Connections) != 1 {
+		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
+	}
+
+	conn := result.Connections[0]
+	var teamA, teamB *TeamLayout
+	for i := range result.Teams {
+		if result.Teams[i].Team.Name == "A" {
+			teamA = &result.Teams[i]
+		}
+		if result.Teams[i].Team.Name == "B" {
+			teamB = &result.Teams[i]
+		}
+	}
+
+	// Connection points should be on team edges
+	// From point should be on Team A's edge
+	fromOnEdge := conn.From.X == teamA.Position.X ||
+		conn.From.X == teamA.Position.X+teamA.Width ||
+		conn.From.Y == teamA.Position.Y ||
+		conn.From.Y == teamA.Position.Y+teamA.Height
+
+	if !fromOnEdge {
+		t.Error("expected From connection point to be on Team A's edge")
+	}
+
+	// To point should be on Team B's edge
+	toOnEdge := conn.To.X == teamB.Position.X ||
+		conn.To.X == teamB.Position.X+teamB.Width ||
+		conn.To.Y == teamB.Position.Y ||
+		conn.To.Y == teamB.Position.Y+teamB.Height
+
+	if !toOnEdge {
+		t.Error("expected To connection point to be on Team B's edge")
+	}
+}
+
+func TestAllTeamTypesHaveCorrectDimensions(t *testing.T) {
+	teamTypes := []model.TeamType{
+		model.StreamAligned,
+		model.Platform,
+		model.Enabling,
+		model.ComplicatedSubsystem,
+	}
+
+	for _, tt := range teamTypes {
+		t.Run(tt.String(), func(t *testing.T) {
+			diagram := &model.Diagram{
+				Teams: []model.Team{
+					{Name: "Test", Type: tt},
+				},
+			}
+			result := Layout(diagram)
+
+			if len(result.Teams) != 1 {
+				t.Fatalf("expected 1 team, got %d", len(result.Teams))
+			}
+
+			team := result.Teams[0]
+			if team.Width != TeamWidth {
+				t.Errorf("expected width %f, got %f", TeamWidth, team.Width)
+			}
+			if team.Height != TeamHeight {
+				t.Errorf("expected height %f, got %f", TeamHeight, team.Height)
+			}
+		})
+	}
+}
