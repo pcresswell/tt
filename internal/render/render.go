@@ -127,13 +127,40 @@ func (r *Renderer) calculateLabelPosition(team layout.TeamLayout) (float64, floa
 		// Calculate where the other team visually starts/ends
 		otherLeft := other.Position.X
 		otherRight := other.Position.X + other.Width
-
-		// Determine which side of our team has more visible space
-		leftSpace := otherLeft - x
-		rightSpace := (x + w) - otherRight
+		otherTop := other.Position.Y
+		otherBottom := other.Position.Y + other.Height
 
 		// Account for visual edges (border/corner on outer edge, overlap pattern on inner edge)
 		edgePadding := borderWidth + 2.0
+
+		// For vertical teams (height > width, like enabling teams), adjust Y position to avoid overlap area
+		// Keep label horizontally centered in the team (don't adjust X)
+		isVertical := h > w
+		if isVertical {
+			// Determine which side has more visible space vertically
+			topSpace := otherTop - y
+			bottomSpace := (y + h) - otherBottom
+
+			if topSpace > bottomSpace && topSpace > 0 {
+				// More visible space at top - position label in upper third of non-overlapped area
+				visibleTop := y + edgePadding
+				visibleBottom := otherTop
+				// Position at 1/3 from top rather than center for better visual balance
+				labelY = visibleTop + (visibleBottom-visibleTop)/3
+			} else if bottomSpace > 0 {
+				// More visible space at bottom - position label in lower third of non-overlapped area
+				visibleTop := otherBottom
+				visibleBottom := (y + h) - edgePadding
+				// Position at 2/3 from top (1/3 from bottom) for better visual balance
+				labelY = visibleTop + (visibleBottom-visibleTop)*2/3
+			}
+			// For vertical teams, keep X centered in the team width (skip horizontal adjustment)
+			continue
+		}
+
+		// Determine which side of our team has more visible space horizontally
+		leftSpace := otherLeft - x
+		rightSpace := (x + w) - otherRight
 
 		if leftSpace > rightSpace && leftSpace > 0 {
 			// More visible space on the left - center between outer edge and overlap edge
