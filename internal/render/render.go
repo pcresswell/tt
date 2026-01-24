@@ -12,13 +12,37 @@ import (
 )
 
 const (
-	cornerRadius    = 12.0
-	borderWidth     = 12.0
-	fontSize        = 13.0
-	interactionSize = 55.0
-	dashLength      = 8.0
-	dashGap         = 5.0
-	renderScale     = 4.0 // Render at 4x resolution for crisp output
+	// Team rendering
+	cornerRadius = 12.0
+	borderWidth  = 12.0
+
+	// Text rendering
+	fontSize      = 13.0
+	labelFontSize = 11.0
+	textPadding   = 20.0 // Padding from team edge to text
+	labelPadding  = 4.0  // Padding around dependency labels
+
+	// Interaction shapes
+	interactionSize   = 55.0
+	dashLength        = 8.0
+	dashGap           = 5.0
+	uShapeLineWidth   = 18.0
+	uShapeGap         = 10.0 // Gap between the two U-shapes
+	uShapeCornerRad   = 6.0  // Rounded corner radius for U-shapes
+	dotRadius         = 2.0  // Facilitating dots
+	dotSpacing        = 8.0
+	dotPaddingX       = 3.0
+	dotPaddingY       = 5.0
+	hatchSpacing      = 8.0 // Collaboration cross-hatch
+	hatchLineWidth    = 4.0
+	arrowSize         = 8.0 // Dependency arrow head
+	dependencyLineWid = 2.0
+
+	// Rendering
+	renderScale = 4.0 // Render at 4x resolution for crisp output
+
+	// Font path - platform specific, macOS default
+	defaultFontPath = "/System/Library/Fonts/Supplemental/Verdana.ttf"
 )
 
 // Renderer renders diagram layouts to images
@@ -77,16 +101,16 @@ func (r *Renderer) drawTeam(team layout.TeamLayout) {
 
 	// Draw team name
 	r.ctx.SetColor(color.RGBA{R: 40, G: 40, B: 40, A: 255})
-	if err := r.ctx.LoadFontFace("/System/Library/Fonts/Supplemental/Verdana.ttf", fontSize); err != nil {
+	if err := r.ctx.LoadFontFace(defaultFontPath, fontSize); err != nil {
 		// Continue without custom font
 	}
 
 	name := team.Team.Name
 	textWidth, _ := r.ctx.MeasureString(name)
 
-	maxWidth := w - 20
+	maxWidth := w - textPadding
 	if team.Team.Type.IsVertical() {
-		maxWidth = w - 10
+		maxWidth = w - textPadding/2
 	}
 
 	// Calculate label center, adjusting for overlaps
@@ -361,12 +385,9 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	border := model.XAsAService.ShapeBorderColor()
 
 	r.ctx.SetColor(border)
-	lineWidth := 18.0
-	r.ctx.SetLineWidth(lineWidth)
+	r.ctx.SetLineWidth(uShapeLineWidth)
 
 	uWidth := size * 0.30 // Width of U opening (wider)
-	gap := 10.0           // Gap between the two U's
-	cornerRadius := 6.0   // Rounded corner radius
 
 	// Calculate direction vector (from -> to)
 	dx := toX - fromX
@@ -406,7 +427,7 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 
 	// Distance to the flat bottom of each U (adjusted for offset)
 	adjustedLength := length - 2*edgeOffset
-	bottomDist := adjustedLength/2 - gap/2
+	bottomDist := adjustedLength/2 - uShapeGap/2
 
 	// First U - attached to "from" team (offset from edge)
 	u1Left := struct{ x, y float64 }{from1X + px*uWidth, from1Y + py*uWidth}
@@ -415,11 +436,11 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	u1BottomLeft := struct{ x, y float64 }{from1X + ux*bottomDist + px*uWidth, from1Y + uy*bottomDist + py*uWidth}
 	u1BottomRight := struct{ x, y float64 }{from1X + ux*bottomDist - px*uWidth, from1Y + uy*bottomDist - py*uWidth}
 	// Points where curves start (before corners)
-	u1CurveStartLeft := struct{ x, y float64 }{u1BottomLeft.x - ux*cornerRadius, u1BottomLeft.y - uy*cornerRadius}
-	u1CurveStartRight := struct{ x, y float64 }{u1BottomRight.x - ux*cornerRadius, u1BottomRight.y - uy*cornerRadius}
+	u1CurveStartLeft := struct{ x, y float64 }{u1BottomLeft.x - ux*uShapeCornerRad, u1BottomLeft.y - uy*uShapeCornerRad}
+	u1CurveStartRight := struct{ x, y float64 }{u1BottomRight.x - ux*uShapeCornerRad, u1BottomRight.y - uy*uShapeCornerRad}
 	// Points where curves end (on bottom)
-	u1CurveEndLeft := struct{ x, y float64 }{u1BottomLeft.x - px*cornerRadius, u1BottomLeft.y - py*cornerRadius}
-	u1CurveEndRight := struct{ x, y float64 }{u1BottomRight.x + px*cornerRadius, u1BottomRight.y + py*cornerRadius}
+	u1CurveEndLeft := struct{ x, y float64 }{u1BottomLeft.x - px*uShapeCornerRad, u1BottomLeft.y - py*uShapeCornerRad}
+	u1CurveEndRight := struct{ x, y float64 }{u1BottomRight.x + px*uShapeCornerRad, u1BottomRight.y + py*uShapeCornerRad}
 
 	// Draw U with rounded corners
 	r.ctx.MoveTo(u1Left.x, u1Left.y)
@@ -437,11 +458,11 @@ func (r *Renderer) drawXShape(cx, cy, size float64, fromX, fromY, toX, toY float
 	u2BottomLeft := struct{ x, y float64 }{to1X - ux*bottomDist + px*uWidth, to1Y - uy*bottomDist + py*uWidth}
 	u2BottomRight := struct{ x, y float64 }{to1X - ux*bottomDist - px*uWidth, to1Y - uy*bottomDist - py*uWidth}
 	// Points where curves start (before corners)
-	u2CurveStartLeft := struct{ x, y float64 }{u2BottomLeft.x + ux*cornerRadius, u2BottomLeft.y + uy*cornerRadius}
-	u2CurveStartRight := struct{ x, y float64 }{u2BottomRight.x + ux*cornerRadius, u2BottomRight.y + uy*cornerRadius}
+	u2CurveStartLeft := struct{ x, y float64 }{u2BottomLeft.x + ux*uShapeCornerRad, u2BottomLeft.y + uy*uShapeCornerRad}
+	u2CurveStartRight := struct{ x, y float64 }{u2BottomRight.x + ux*uShapeCornerRad, u2BottomRight.y + uy*uShapeCornerRad}
 	// Points where curves end (on bottom)
-	u2CurveEndLeft := struct{ x, y float64 }{u2BottomLeft.x - px*cornerRadius, u2BottomLeft.y - py*cornerRadius}
-	u2CurveEndRight := struct{ x, y float64 }{u2BottomRight.x + px*cornerRadius, u2BottomRight.y + py*cornerRadius}
+	u2CurveEndLeft := struct{ x, y float64 }{u2BottomLeft.x - px*uShapeCornerRad, u2BottomLeft.y - py*uShapeCornerRad}
+	u2CurveEndRight := struct{ x, y float64 }{u2BottomRight.x + px*uShapeCornerRad, u2BottomRight.y + py*uShapeCornerRad}
 
 	// Draw U with rounded corners
 	r.ctx.MoveTo(u2Left.x, u2Left.y)
@@ -469,13 +490,9 @@ func (r *Renderer) drawFacilitatingDots(conn layout.ConnectionLayout) {
 
 	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
-	dotRadius := 2.0
-	dotSpacing := 8.0
-	paddingY := 5.0
-	paddingX := 3.0
 
-	for y := info.top + paddingY; y < info.bottom-paddingY; y += dotSpacing {
-		for x := info.left + paddingX; x <= info.right-paddingX; x += dotSpacing {
+	for y := info.top + dotPaddingY; y < info.bottom-dotPaddingY; y += dotSpacing {
+		for x := info.left + dotPaddingX; x <= info.right-dotPaddingX; x += dotSpacing {
 			r.ctx.DrawCircle(x, y, dotRadius)
 			r.ctx.Fill()
 		}
@@ -495,9 +512,7 @@ func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
 	// Draw cross-hatches (diagonal lines in both directions) in the intersection area
 	borderColor := model.Enabling.BorderColor()
 	r.ctx.SetColor(borderColor)
-	r.ctx.SetLineWidth(4.0)
-
-	hatchSpacing := 8.0
+	r.ctx.SetLineWidth(hatchLineWidth)
 
 	// Clip to the intersection area with selective rounding
 	r.ctx.Push()
@@ -528,8 +543,8 @@ func (r *Renderer) drawCollaborationHatches(conn layout.ConnectionLayout) {
 func (r *Renderer) drawDependencyIndicator(conn layout.ConnectionLayout) {
 	// Draw a more visible dashed line for dependencies
 	r.ctx.SetColor(color.RGBA{R: 100, G: 100, B: 100, A: 255})
-	r.ctx.SetLineWidth(2.0)
-	r.ctx.SetDash(8, 5)
+	r.ctx.SetLineWidth(dependencyLineWid)
+	r.ctx.SetDash(dashLength, dashGap)
 	r.ctx.DrawLine(conn.From.X, conn.From.Y, conn.To.X, conn.To.Y)
 	r.ctx.Stroke()
 	r.ctx.SetDash()
@@ -556,16 +571,15 @@ func (r *Renderer) drawSmallArrow(fromX, fromY, toX, toY float64) {
 	ux := dx / length
 	uy := dy / length
 
-	size := 8.0
 	angle := math.Pi / 6
 
 	sin := math.Sin(angle)
 	cos := math.Cos(angle)
 
-	leftX := toX - size*(ux*cos+uy*sin)
-	leftY := toY - size*(uy*cos-ux*sin)
-	rightX := toX - size*(ux*cos-uy*sin)
-	rightY := toY - size*(uy*cos+ux*sin)
+	leftX := toX - arrowSize*(ux*cos+uy*sin)
+	leftY := toY - arrowSize*(uy*cos-ux*sin)
+	rightX := toX - arrowSize*(ux*cos-uy*sin)
+	rightY := toY - arrowSize*(uy*cos+ux*sin)
 
 	r.ctx.SetColor(color.RGBA{R: 100, G: 100, B: 100, A: 255})
 	r.ctx.MoveTo(toX, toY)
@@ -577,16 +591,15 @@ func (r *Renderer) drawSmallArrow(fromX, fromY, toX, toY float64) {
 
 func (r *Renderer) drawDependencyLabel(cx, cy float64, label string) {
 	// Draw label with small background
-	if err := r.ctx.LoadFontFace("/System/Library/Fonts/Supplemental/Verdana.ttf", 11.0); err != nil {
+	if err := r.ctx.LoadFontFace(defaultFontPath, labelFontSize); err != nil {
 		return
 	}
 
 	textW, textH := r.ctx.MeasureString(label)
-	padding := 4.0
 
 	// Draw background pill
 	r.ctx.SetColor(color.RGBA{R: 255, G: 255, B: 255, A: 230})
-	r.ctx.DrawRoundedRectangle(cx-textW/2-padding, cy-textH/2-padding, textW+padding*2, textH+padding*2, 3)
+	r.ctx.DrawRoundedRectangle(cx-textW/2-labelPadding, cy-textH/2-labelPadding, textW+labelPadding*2, textH+labelPadding*2, 3)
 	r.ctx.Fill()
 
 	// Draw text
@@ -594,7 +607,7 @@ func (r *Renderer) drawDependencyLabel(cx, cy float64, label string) {
 	r.ctx.DrawStringAnchored(label, cx, cy, 0.5, 0.5)
 
 	// Reset font
-	r.ctx.LoadFontFace("/System/Library/Fonts/Supplemental/Verdana.ttf", fontSize)
+	r.ctx.LoadFontFace(defaultFontPath, fontSize)
 }
 
 func (r *Renderer) drawWrappedText(text string, cx, cy, maxWidth float64) {

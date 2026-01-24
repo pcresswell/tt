@@ -727,7 +727,7 @@ func TestFindAlignmentXWithOverlap(t *testing.T) {
 		Height:   60,
 	}
 
-	alignX := findAlignmentX(from, to)
+	alignX := findAlignX(from, to)
 
 	// Overlap is from X=50 to X=200 (from) and X=50 to X=200 (to limited by width 150)
 	// So overlap is X=50 to X=200, center = 125
@@ -753,7 +753,7 @@ func TestFindAlignmentXNoOverlap(t *testing.T) {
 		Height:   60,
 	}
 
-	alignX := findAlignmentX(from, to)
+	alignX := findAlignX(from, to)
 
 	// No overlap, should use center of narrower team (both same width, so use 'to')
 	expectedX := to.Position.X + to.Width/2
@@ -776,7 +776,7 @@ func TestFindAlignmentXUsesNarrowerTeam(t *testing.T) {
 		Height:   60,
 	}
 
-	alignX := findAlignmentX(from, to)
+	alignX := findAlignX(from, to)
 
 	// No overlap, should use center of narrower team (to)
 	expectedX := to.Position.X + to.Width/2
@@ -1079,5 +1079,231 @@ func TestMultipleEnablingTeamsPositionedCorrectly(t *testing.T) {
 	}
 	if !overlaps(*teams["Enablers B"], *teams["Target B"]) {
 		t.Error("Enablers B should overlap Target B")
+	}
+}
+
+// Tests for connection point calculation functions
+
+func TestCalcSpreadConnectionPoints_VerticalConnection(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 100, Y: 200},
+		Width:    200,
+		Height:   60,
+	}
+
+	// Single connection (sourceTotal=1, targetTotal=1)
+	fromPos, toPos := calcSpreadConnectionPoints(from, to, 0, 1, 0, 1)
+
+	// For vertical connection with single connections, should be centered
+	fromCenter := from.Center()
+	toCenter := to.Center()
+
+	if fromPos.X != fromCenter.X {
+		t.Errorf("expected fromPos.X=%f (center), got %f", fromCenter.X, fromPos.X)
+	}
+	if toPos.X != toCenter.X {
+		t.Errorf("expected toPos.X=%f (center), got %f", toCenter.X, toPos.X)
+	}
+	// Y positions should be at edges
+	if fromPos.Y != from.Position.Y+from.Height {
+		t.Errorf("expected fromPos.Y at bottom edge, got %f", fromPos.Y)
+	}
+	if toPos.Y != to.Position.Y {
+		t.Errorf("expected toPos.Y at top edge, got %f", toPos.Y)
+	}
+}
+
+func TestCalcSpreadConnectionPoints_HorizontalConnection(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 50, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 300, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+
+	fromPos, toPos := calcSpreadConnectionPoints(from, to, 0, 1, 0, 1)
+
+	// For horizontal connection, X should be at edges
+	if fromPos.X != from.Position.X+from.Width {
+		t.Errorf("expected fromPos.X at right edge, got %f", fromPos.X)
+	}
+	if toPos.X != to.Position.X {
+		t.Errorf("expected toPos.X at left edge, got %f", toPos.X)
+	}
+}
+
+func TestCalcSpreadConnectionPoints_MultipleConnections(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 100, Y: 200},
+		Width:    200,
+		Height:   60,
+	}
+
+	// Multiple connections from same source
+	fromPos1, _ := calcSpreadConnectionPoints(from, to, 0, 2, 0, 1)
+	fromPos2, _ := calcSpreadConnectionPoints(from, to, 1, 2, 0, 1)
+
+	// The two connections should be spread horizontally
+	if fromPos1.X >= fromPos2.X {
+		t.Error("connections should be spread horizontally")
+	}
+}
+
+func TestCalcConnectionPoints_HorizontalToRight(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 50, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 300, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+
+	fromPos, toPos := calcConnectionPoints(from, to)
+
+	// To is to the right of From
+	if fromPos.X != from.Position.X+from.Width {
+		t.Errorf("expected fromPos.X at right edge, got %f", fromPos.X)
+	}
+	if toPos.X != to.Position.X {
+		t.Errorf("expected toPos.X at left edge, got %f", toPos.X)
+	}
+}
+
+func TestCalcConnectionPoints_HorizontalToLeft(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 300, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 50, Y: 100},
+		Width:    100,
+		Height:   60,
+	}
+
+	fromPos, toPos := calcConnectionPoints(from, to)
+
+	// To is to the left of From
+	if fromPos.X != from.Position.X {
+		t.Errorf("expected fromPos.X at left edge, got %f", fromPos.X)
+	}
+	if toPos.X != to.Position.X+to.Width {
+		t.Errorf("expected toPos.X at right edge, got %f", toPos.X)
+	}
+}
+
+func TestCalcConnectionPoints_VerticalBelow(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 100, Y: 200},
+		Width:    200,
+		Height:   60,
+	}
+
+	fromPos, toPos := calcConnectionPoints(from, to)
+
+	// To is below From - should connect bottom to top
+	if fromPos.Y != from.Position.Y+from.Height {
+		t.Errorf("expected fromPos.Y at bottom edge, got %f", fromPos.Y)
+	}
+	if toPos.Y != to.Position.Y {
+		t.Errorf("expected toPos.Y at top edge, got %f", toPos.Y)
+	}
+}
+
+func TestCalcConnectionPoints_VerticalAbove(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 100, Y: 200},
+		Width:    200,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   60,
+	}
+
+	fromPos, toPos := calcConnectionPoints(from, to)
+
+	// To is above From - should connect top to bottom
+	if fromPos.Y != from.Position.Y {
+		t.Errorf("expected fromPos.Y at top edge, got %f", fromPos.Y)
+	}
+	if toPos.Y != to.Position.Y+to.Height {
+		t.Errorf("expected toPos.Y at bottom edge, got %f", toPos.Y)
+	}
+}
+
+func TestCalcSpreadConnectionPointsWithAvoidance_NoIntermediateTeams(t *testing.T) {
+	from := TeamLayout{
+		Position: Position{X: 100, Y: 50},
+		Width:    200,
+		Height:   60,
+	}
+	to := TeamLayout{
+		Position: Position{X: 100, Y: 200},
+		Width:    200,
+		Height:   60,
+	}
+
+	allTeams := []TeamLayout{from, to}
+
+	fromPos, toPos := calcSpreadConnectionPointsWithAvoidance(from, to, 0, 1, 0, 1, allTeams)
+
+	// Should fall back to regular spread connection points
+	expectedFromPos, expectedToPos := calcSpreadConnectionPoints(from, to, 0, 1, 0, 1)
+
+	if fromPos != expectedFromPos || toPos != expectedToPos {
+		t.Error("with no intermediate teams, should match calcSpreadConnectionPoints")
+	}
+}
+
+func TestExtendStackedPlatforms_NoPlatforms(t *testing.T) {
+	// Create a layout with no platforms
+	layout := &DiagramLayout{
+		Teams: []TeamLayout{
+			{
+				Team:     model.Team{Name: "A", Type: model.StreamAligned},
+				Position: Position{X: 100, Y: 50},
+				Width:    200,
+				Height:   60,
+			},
+		},
+	}
+
+	// Call with empty platform placements - should not panic
+	extendStackedPlatforms(
+		[]platformPlacement{},
+		map[string][]string{},
+		map[string]Position{"A": {X: 100, Y: 50}},
+		map[string]float64{"A": 200},
+		layout,
+		60.0,
+	)
+
+	// Verify no changes to stream-aligned team
+	if layout.Teams[0].Width != 200 {
+		t.Errorf("expected width 200, got %f", layout.Teams[0].Width)
 	}
 }

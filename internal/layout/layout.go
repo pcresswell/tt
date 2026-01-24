@@ -563,7 +563,7 @@ func Layout(diagram *model.Diagram) *DiagramLayout {
 		fromTeam := result.Teams[fromIdx]
 		toTeam := result.Teams[toIdx]
 
-		fromPos, toPos := calculateConnectionPoints(fromTeam, toTeam)
+		fromPos, toPos := calcConnectionPoints(fromTeam, toTeam)
 
 		conn := ConnectionLayout{
 			From:     fromPos,
@@ -594,7 +594,7 @@ func Layout(diagram *model.Diagram) *DiagramLayout {
 		fromTeam := result.Teams[fromIdx]
 		toTeam := result.Teams[toIdx]
 
-		fromPos, toPos := calculateConnectionPoints(fromTeam, toTeam)
+		fromPos, toPos := calcConnectionPoints(fromTeam, toTeam)
 
 		result.Connections = append(result.Connections, ConnectionLayout{
 			From:     fromPos,
@@ -752,8 +752,8 @@ func groupTeamsByType(teams []model.Team) map[model.TeamType][]model.Team {
 	return result
 }
 
-// calculateSpreadConnectionPointsWithAvoidance calculates connection points that avoid intermediate teams
-func calculateSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx, sourceTotal, targetIdx, targetTotal int, allTeams []TeamLayout) (Position, Position) {
+// calcSpreadConnectionPointsWithAvoidance calculates connection points that avoid intermediate teams
+func calcSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx, sourceTotal, targetIdx, targetTotal int, allTeams []TeamLayout) (Position, Position) {
 	// For x-as-a-service, we want vertical U-shapes
 	// CRITICAL: For vertical U-shapes, From.X must equal To.X (or the renderer draws horizontal shapes)
 
@@ -763,7 +763,7 @@ func calculateSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx
 
 	// For horizontal connections (teams side by side), use standard spread
 	if math.Abs(dy) < 20 {
-		return calculateSpreadConnectionPoints(from, to, sourceIdx, sourceTotal, targetIdx, targetTotal)
+		return calcSpreadConnectionPoints(from, to, sourceIdx, sourceTotal, targetIdx, targetTotal)
 	}
 
 	// Find teams that are vertically between source and target
@@ -788,7 +788,7 @@ func calculateSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx
 
 	// If no intermediate teams and teams overlap horizontally, use standard spread
 	if len(intermediateTeams) == 0 && hasOverlap {
-		return calculateSpreadConnectionPoints(from, to, sourceIdx, sourceTotal, targetIdx, targetTotal)
+		return calcSpreadConnectionPoints(from, to, sourceIdx, sourceTotal, targetIdx, targetTotal)
 	}
 
 	// Need to find a clear vertical path
@@ -871,9 +871,9 @@ func calculateSpreadConnectionPointsWithAvoidance(from, to TeamLayout, sourceIdx
 		Position{X: connX, Y: to.Position.Y + to.Height}
 }
 
-// calculateSpreadConnectionPoints calculates connection points with horizontal spreading
+// calcSpreadConnectionPoints calculates connection points with horizontal spreading
 // for x-as-a-service connections to avoid overlapping U-shapes
-func calculateSpreadConnectionPoints(from, to TeamLayout, sourceIdx, sourceTotal, targetIdx, targetTotal int) (Position, Position) {
+func calcSpreadConnectionPoints(from, to TeamLayout, sourceIdx, sourceTotal, targetIdx, targetTotal int) (Position, Position) {
 	fromCenter := from.Center()
 	toCenter := to.Center()
 
@@ -943,8 +943,8 @@ func calculateSpreadConnectionPoints(from, to TeamLayout, sourceIdx, sourceTotal
 	return fromPos, toPos
 }
 
-// calculateConnectionPoints finds the best edge points to connect two teams
-func calculateConnectionPoints(from, to TeamLayout) (Position, Position) {
+// calcConnectionPoints finds the best edge points to connect two teams
+func calcConnectionPoints(from, to TeamLayout) (Position, Position) {
 	fromCenter := from.Center()
 	toCenter := to.Center()
 
@@ -969,7 +969,7 @@ func calculateConnectionPoints(from, to TeamLayout) (Position, Position) {
 	} else {
 		// Vertical connection - use the same X for both points to ensure vertical alignment
 		// Find the X coordinate where both teams overlap, or use the narrower team's center
-		alignX := findAlignmentX(from, to)
+		alignX := findAlignX(from, to)
 
 		if dy > 0 {
 			// To is below From
@@ -985,8 +985,8 @@ func calculateConnectionPoints(from, to TeamLayout) (Position, Position) {
 	return fromPos, toPos
 }
 
-// findAlignmentX finds the X coordinate for vertical alignment between two teams
-func findAlignmentX(from, to TeamLayout) float64 {
+// findAlignX finds the X coordinate for vertical alignment between two teams
+func findAlignX(from, to TeamLayout) float64 {
 	// Find the horizontal overlap region
 	overlapLeft := math.Max(from.Position.X, to.Position.X)
 	overlapRight := math.Min(from.Position.X+from.Width, to.Position.X+to.Width)
@@ -1302,71 +1302,4 @@ func ensurePositiveCoordinates(layout *DiagramLayout) {
 			layout.Teams[i].Position.Y += shiftY
 		}
 	}
-}
-
-// expandStreamAlignedTeams expands stream-aligned teams horizontally to fill available space
-// and updates platform teams to span the expanded stream-aligned teams
-func expandStreamAlignedTeams(layout *DiagramLayout) {
-	// Find the maximum right edge of all non-stream-aligned teams (our expansion target)
-	maxNonStreamRightEdge := 0.0
-	hasNonStreamTeams := false
-	for _, team := range layout.Teams {
-		if team.Team.Type != model.StreamAligned {
-			rightEdge := team.Position.X + team.Width
-			if rightEdge > maxNonStreamRightEdge {
-				maxNonStreamRightEdge = rightEdge
-			}
-			hasNonStreamTeams = true
-		}
-	}
-
-	// Only expand if there are non-stream-aligned teams to fill towards
-	if !hasNonStreamTeams {
-		return
-	}
-
-	// For each stream-aligned team, expand to fill available space
-	for i := range layout.Teams {
-		team := &layout.Teams[i]
-		if team.Team.Type != model.StreamAligned {
-			continue
-		}
-
-		// Find the closest obstacle to the right of this team
-		minObstacleX := maxNonStreamRightEdge // Default: extend to rightmost non-stream team
-
-		for j := range layout.Teams {
-			if i == j {
-				continue
-			}
-			other := &layout.Teams[j]
-
-			// Check if other team is horizontally reachable (overlaps vertically)
-			teamTop := team.Position.Y
-			teamBottom := team.Position.Y + team.Height
-			otherTop := other.Position.Y
-			otherBottom := other.Position.Y + other.Height
-
-			// Check for vertical overlap
-			if teamBottom <= otherTop || teamTop >= otherBottom {
-				continue // No vertical overlap, can't collide horizontally
-			}
-
-			// Other team overlaps vertically - check if it's to the right
-			if other.Position.X > team.Position.X+team.Width-1 {
-				// Other team is to the right, find how close it is
-				obstacleX := other.Position.X - HorizontalGap
-				if obstacleX < minObstacleX {
-					minObstacleX = obstacleX
-				}
-			}
-		}
-
-		// Expand team width to reach the obstacle (minus gap)
-		newWidth := minObstacleX - team.Position.X
-		if newWidth > team.Width {
-			team.Width = newWidth
-		}
-	}
-
 }
