@@ -157,7 +157,8 @@ func TestLayoutCollaborationIsBidirectional(t *testing.T) {
 	}
 }
 
-func TestLayoutFacilitatingIsDashed(t *testing.T) {
+func TestLayoutFacilitatingIsNotDashed(t *testing.T) {
+	// Facilitating interactions should NOT be dashed - they use dots pattern in overlap area
 	diagram := &model.Diagram{
 		Teams: []model.Team{
 			{Name: "A", Type: model.Enabling},
@@ -173,8 +174,8 @@ func TestLayoutFacilitatingIsDashed(t *testing.T) {
 		t.Fatalf("expected 1 connection, got %d", len(result.Connections))
 	}
 
-	if !result.Connections[0].IsDashed {
-		t.Error("expected facilitating to be dashed")
+	if result.Connections[0].IsDashed {
+		t.Error("expected facilitating to NOT be dashed (uses dots pattern in overlap)")
 	}
 }
 

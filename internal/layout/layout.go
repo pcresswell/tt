@@ -577,8 +577,7 @@ func Layout(diagram *model.Diagram) *DiagramLayout {
 		switch interaction.Mode {
 		case model.Collaboration:
 			conn.IsBidirectional = true
-		case model.Facilitating:
-			conn.IsDashed = true
+		// Facilitating uses dots pattern in overlap area, not dashed lines
 		}
 
 		result.Connections = append(result.Connections, conn)
